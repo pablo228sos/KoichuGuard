@@ -24,6 +24,7 @@ bool receiverFix = false;
 Adafruit_MPU6050 mpu;
 bool imuReady = false;
 bool imuSampleValid = false;
+uint8_t imuReadFailures = 0;
 uint8_t imuAddress = 0;
 uint8_t imuId = 0;
 uint8_t oledAddress = 0;
@@ -141,17 +142,22 @@ bool measureImu(float acceleration[3], float rotation[3]) {
 
 void readImu(uint32_t now) {
   if (!imuReady || now - lastImuAt < 20) return;
+  const bool firstReading = lastImuAt == 0;
   float dt = lastImuAt ? (now - lastImuAt) / 1000.0f : 0.02f;
   lastImuAt = now;
   imuSampleValid = measureImu(accel, gyroDps);
-  if (!imuSampleValid) return;
+  if (!imuSampleValid) {
+    if (++imuReadFailures >= 5) imuReady = false;
+    return;
+  }
+  imuReadFailures = 0;
   constexpr float RAD_TO_DEG_F = 57.2957795f;
   for (int i=0; i<3; i++) gyroDps[i] -= gyroBias[i];
   float rollAcc = atan2f(accel[1], accel[2]) * RAD_TO_DEG_F;
   float pitchAcc = atan2f(-accel[0], sqrtf(accel[1]*accel[1] + accel[2]*accel[2])) * RAD_TO_DEG_F;
   float alpha = 0.96f;
-  rollDeg = alpha * (rollDeg + gyroDps[0] * dt) + (1-alpha) * rollAcc;
-  pitchDeg = alpha * (pitchDeg + gyroDps[1] * dt) + (1-alpha) * pitchAcc;
+  rollDeg = firstReading ? rollAcc : alpha * (rollDeg + gyroDps[0] * dt) + (1-alpha) * rollAcc;
+  pitchDeg = firstReading ? pitchAcc : alpha * (pitchDeg + gyroDps[1] * dt) + (1-alpha) * pitchAcc;
 }
 
 void readGps() {
@@ -244,6 +250,7 @@ String diagnostics() {
   doc["imu_id"] = imuId;
   doc["oled_address"] = oledAddress;
   doc["display_enabled"] = (bool)JAYLOO_OLED_ENABLED;
+  doc["ap_ready"] = apReady;
   if (gps.satellites.isValid() && gps.satellites.age() < 5000)
     doc["satellites_used"] = gps.satellites.value();
   JsonArray lines = doc["lines"].to<JsonArray>();
@@ -313,7 +320,12 @@ void loop() {
   uint32_t now = millis();
   if (now - lastBusCheck >= 1000) {
     lastBusCheck = now;
-    if (imuReady && !acknowledges(imuAddress)) imuReady = false;
+    if (!imuReady && startImu()) {
+      imuReady = true;
+      imuSampleValid = false;
+      imuReadFailures = 0;
+      lastImuAt = 0;
+    }
     oledAddress = acknowledges(0x3c) ? 0x3c : acknowledges(0x3d) ? 0x3d : 0;
   }
   readImu(now);

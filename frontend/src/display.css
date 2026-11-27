@@ -45,6 +45,8 @@
 .map-readouts strong,.twin-controls b,.device-readout b,.diag-metrics dd {font-variant-numeric:tabular-nums}
 .map-readouts>div+div {border-left:1px solid #35403f;padding-left:14px}
 .model-stage {background:radial-gradient(ellipse at 43% 37%,#475553,#283533 36%,#192321 70%,#141b1a)}
+.device-panel .model-stage,.showcase .device-panel .model-stage {min-height:0}
+.device-panel>.panel-head,.device-readout,.twin-controls {flex-shrink:0}
 .model-reticle {opacity:.38;background-size:36px 36px}
 .model-label {border-left:2px solid #a5cdb7;padding-left:7px;letter-spacing:.085em;color:#c2d0c9}
 .twin-controls {background:#141c1b}

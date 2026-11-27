@@ -1,19 +1,64 @@
 import {useEffect, useRef, useState} from 'react'
 import * as THREE from 'three'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import {number, orientationTarget, type Point} from './station'
+import {number, orientationTarget, type Point, type Vec} from './station'
+import {animateTwinTilt, trackTwinTilt} from './twinTilt'
 
-export function Twin({roll, pitch, fresh, simulated, expanded = false, paused=false}: {
-  roll: number; pitch: number; fresh: boolean; simulated: boolean; expanded?: boolean; paused?:boolean
+export function Twin({roll, pitch, acceleration, fresh, simulated, expanded = false, paused=false}: {
+  roll: number; pitch: number; acceleration?: Vec; fresh: boolean; simulated: boolean; expanded?: boolean; paused?:boolean
 }) {
   const host = useRef<HTMLDivElement>(null)
-  const current = useRef<Point | null>(null)
+  const current = useRef<Vec | undefined>(undefined)
+  const zeroRequested = useRef(false)
+  const repaint = useRef(true)
+  const paint = useRef<((pose: THREE.Quaternion) => void) | null>(null)
   const suspended = useRef(paused)
   suspended.current=paused
   const [offset, setOffset] = useState<Point>({x: 0, y: 0})
   const [fallback, setFallback] = useState(false)
   const target = orientationTarget(roll, pitch, fresh, offset)
-  current.current = target
+  current.current = fresh ? acceleration : undefined
+
+  useEffect(() => {
+    const sensorPose = new THREE.Quaternion()
+    const zeroPose = new THREE.Quaternion()
+    const shown = new THREE.Quaternion()
+    const destination = new THREE.Quaternion()
+    const cssMatrix = new THREE.Matrix4()
+    const flipY = new THREE.Matrix4().makeScale(1,-1,1)
+    let lastSample: Vec | undefined
+    let lastFrame = 0
+    let raf = 0
+    function render(time: number) {
+      raf = requestAnimationFrame(render)
+      const seconds = lastFrame ? Math.min((time-lastFrame)/1000, .04) : 1/60
+      lastFrame = time
+      if (document.hidden || suspended.current) return
+
+      const sample = current.current
+      if (sample && sample !== lastSample) {
+        trackTwinTilt(sensorPose, sample)
+        lastSample = sample
+      }
+      if (sample && zeroRequested.current) {
+        zeroRequested.current = false
+        zeroPose.copy(sensorPose).invert()
+      }
+      destination.multiplyQuaternions(zeroPose, sensorPose)
+      const animated = animateTwinTilt(shown, destination, seconds)
+      if (!animated && !repaint.current) return
+      repaint.current = false
+      if (paint.current) {
+        paint.current(shown)
+      } else {
+        cssMatrix.makeRotationFromQuaternion(shown).premultiply(flipY).multiply(flipY)
+        const values = cssMatrix.elements.map(value=>Math.abs(value)<1e-8 ? 0 : value)
+        host.current?.style.setProperty('--twin-fallback-transform', `matrix3d(${values.join(',')})`)
+      }
+    }
+    raf = requestAnimationFrame(render)
+    return () => cancelAnimationFrame(raf)
+  },[])
 
   useEffect(() => {
     const element = host.current
@@ -25,9 +70,13 @@ export function Twin({roll, pitch, fresh, simulated, expanded = false, paused=fa
       setFallback(true)
       return
     }
-    const contextLost = (event: Event) => { event.preventDefault(); setFallback(true) }
-    let lastDraw = 0
-    const contextRestored = () => {lastDraw=0;setFallback(false)}
+    const contextLost = (event: Event) => {
+      event.preventDefault()
+      paint.current = null
+      repaint.current = true
+      setFallback(true)
+    }
+    const contextRestored = () => { paint.current = draw; repaint.current = true; setFallback(false) }
     renderer.domElement.addEventListener('webglcontextlost', contextLost)
     renderer.domElement.addEventListener('webglcontextrestored', contextRestored)
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.7))
@@ -45,6 +94,8 @@ export function Twin({roll, pitch, fresh, simulated, expanded = false, paused=fa
     rim.position.set(4, 1, -1)
     scene.add(rim)
     const tag = new THREE.Group()
+    const displayPose = new THREE.Quaternion().setFromEuler(new THREE.Euler(-.1,-.37,-.08))
+    tag.quaternion.copy(displayPose)
     scene.add(tag)
     const box = (w: number, h: number, depth: number, radius: number, color: number, x: number, y: number, z: number, metalness = .15) => {
       const mesh = new THREE.Mesh(new RoundedBoxGeometry(w,h,depth,3,radius),
@@ -103,24 +154,17 @@ export function Twin({roll, pitch, fresh, simulated, expanded = false, paused=fa
     const observer = new ResizeObserver(resize)
     observer.observe(element)
     resize()
-    let raf = 0
-    const euler = new THREE.Euler()
-    const destination = new THREE.Quaternion().setFromEuler(euler.set(-.1,-.37,-.08))
-    tag.quaternion.copy(destination)
-    const animate = (time:number) => {
-      raf = requestAnimationFrame(animate)
-      if (time-lastDraw<32 || document.hidden || suspended.current) return
-      const value = current.current
-      if (value) destination.setFromEuler(euler.set(-.1 + THREE.MathUtils.degToRad(value.y), -.37, -THREE.MathUtils.degToRad(value.x)))
-      if(lastDraw && tag.quaternion.angleTo(destination)<.0002) return
-      tag.quaternion.slerp(destination, .32)
+    function draw(pose: THREE.Quaternion) {
+      tag.quaternion.multiplyQuaternions(displayPose, pose)
       renderer.render(scene, camera)
-      lastDraw=time
     }
-    raf=requestAnimationFrame(animate)
+    paint.current = draw
+    repaint.current = true
     return () => {
-      cancelAnimationFrame(raf)
+      paint.current = null
       observer.disconnect()
+      renderer.domElement.removeEventListener('webglcontextlost', contextLost)
+      renderer.domElement.removeEventListener('webglcontextrestored', contextRestored)
       scene.traverse(node => {
         if (node instanceof THREE.Mesh) { node.geometry.dispose(); node.material.dispose() }
       })
@@ -133,7 +177,7 @@ export function Twin({roll, pitch, fresh, simulated, expanded = false, paused=fa
   return <div className={`twin ${expanded ? 'expanded' : ''}`}>
     <div className={`model-stage ${fallback ? 'fallback' : ''}`} ref={host} data-roll={target?.x} data-pitch={target?.y}>
       <div className="model-reticle" />
-      {fallback && <div className="model-2d" style={{transform: `rotate(${-(target?.x ?? 0)}deg) scaleY(${Math.max(.55, Math.cos((target?.y ?? 0) * Math.PI / 180))})`}}>
+      {fallback && <div className="model-2d" style={{transform:'perspective(400px) var(--twin-fallback-transform, scale(1))'}}>
         <span>TAG / 01</span>
       </div>}
       <span className="model-label">{fallback ? '2D · ' : ''}{fresh ? simulated ? 'ИМИТАЦИЯ IMU' : 'IMU АКТИВЕН' : 'НАКЛОН НЕДОСТУПЕН'}</span>
@@ -141,7 +185,7 @@ export function Twin({roll, pitch, fresh, simulated, expanded = false, paused=fa
     <div className="twin-controls">
       <div>Крен <b>{fresh ? number(target?.x) + '°' : '—'}</b></div>
       <div>Тангаж <b>{fresh ? number(target?.y) + '°' : '—'}</b></div>
-      <button disabled={!fresh} onClick={() => setOffset({x: roll, y: pitch})}>Обнулить</button>
+      <button disabled={!fresh} onClick={() => {zeroRequested.current=true;setOffset({x:roll,y:pitch})}}>Обнулить</button>
     </div>
   </div>
 }

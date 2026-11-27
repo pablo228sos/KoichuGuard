@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {Quaternion, Vector3} from 'three'
+import {animateTwinTilt, simulatedTwinAcceleration, trackTwinTilt} from '../src/twinTilt.ts'
 import {activeAlert, effectiveStatus, orientationTarget} from '../src/station.ts'
 import {flockSignal, measureFlock, seedFlock, stepFlock} from '../src/flockModel.ts'
 import {readMapLines} from '../src/geojson.ts'
@@ -17,6 +19,33 @@ test('twin accepts orientation after connecting and invalidates it on loss', () 
   assert.equal(orientationTarget(55,10,false,offset),null)
   assert.deepEqual(orientationTarget(55,10,true,offset),{x:23,y:24})
   assert.deepEqual(orientationTarget(32,-14,true,offset),{x:0,y:0})
+})
+
+test('3D twin passes vertical without flipping from one physical sample to the next', () => {
+  const pose = new Quaternion()
+  for (let degrees=0; degrees<=200; degrees+=5) {
+    const previous = pose.clone()
+    const sample = simulatedTwinAcceleration(0, degrees)
+    trackTwinTilt(pose, sample)
+    assert.ok(previous.angleTo(pose)<.09, `Jump near ${degrees} degrees`)
+    const direction = new Vector3(sample[1],-sample[2],-sample[0]).normalize().applyQuaternion(pose)
+    assert.ok(direction.distanceTo(new Vector3(0,-1,0))<1e-6)
+  }
+  const beforeImpact = pose.clone()
+  trackTwinTilt(pose, [12,9,7])
+  assert.deepEqual(pose.toArray(),beforeImpact.toArray())
+})
+
+test('3D twin blends lateral motion at a consistent rate across display frame speeds', () => {
+  const destination = new Quaternion()
+  trackTwinTilt(destination, simulatedTwinAcceleration(75,0))
+  assert.ok(Math.abs(destination.z)>.5)
+  const at30 = new Quaternion(), at60 = new Quaternion()
+  for(let i=0;i<6;i++) animateTwinTilt(at30,destination,1/30)
+  for(let i=0;i<12;i++) animateTwinTilt(at60,destination,1/60)
+  assert.ok(at30.angleTo(at60)<.06)
+  assert.ok(at60.angleTo(destination)<.5)
+  assert.ok(at60.angleTo(destination)>.05)
 })
 
 test('presentation alarm follows current evidence and preserves the physical or simulated source', () => {

@@ -15,6 +15,7 @@ import {FieldSummary} from './FieldSummary'
 import {readMapLines} from './geojson'
 import {Map, type Zone} from './Map'
 import {Twin} from './Twin'
+import {simulatedTwinAcceleration} from './twinTilt'
 import {activeAlert, age, clock, eventNames, number, request, sources, type GpsPoint, type Incident, type Point, type Sample, type Station} from './station'
 import {useStation} from './useStation'
 import './style.css'
@@ -211,7 +212,9 @@ function App() {
   const latest=state?.packet
   const alert=activeAlert(state,connected,!outdoor)
   const alarmEvent=alert&&state?.events.find(e=>e.type===alert.type&&e.source===alert.source)
-  const twinProps={roll:latest?.imu.roll_deg??0,pitch:latest?.imu.pitch_deg??0,fresh:imuFresh,simulated:demo}
+  const roll=latest?.imu.roll_deg??0
+  const pitch=latest?.imu.pitch_deg??0
+  const twinProps={roll,pitch,acceleration:demo?simulatedTwinAcceleration(roll,pitch):latest?.imu.accel_mps2,fresh:imuFresh,simulated:demo}
   return <div className={'station'+(showcase&&page==='mission'?' showcase':'')}>
     <header className="topbar">
       <div className="brand"><span className="brand-icon"><Mountain/></span><div><strong>KoichuGuard</strong><span>ПОЛЕВАЯ СТАНЦИЯ</span></div></div>

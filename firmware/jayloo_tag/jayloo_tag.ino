@@ -7,6 +7,7 @@
 #include <Adafruit_Sensor.h>
 #include <ArduinoJson.h>
 #include "config.h"
+#include "phone_page.h"
 
 #if JAYLOO_OLED_ENABLED
 #include <U8g2lib.h>
@@ -24,10 +25,12 @@ Adafruit_MPU6050 mpu;
 bool imuReady = false;
 bool imuSampleValid = false;
 uint8_t imuAddress = 0;
+uint8_t imuId = 0;
 uint8_t oledAddress = 0;
 uint32_t lastBusCheck = 0;
 uint32_t lastByteAt = 0, lastSentenceAt = 0, lastDiagAt = 0;
 bool receivedByte = false, receivedSentence = false;
+bool apReady = false;
 char lineBuffer[100];
 char recentLines[8][sizeof(lineBuffer)] = {};
 uint8_t lineLength = 0, nextLine = 0, lineCount = 0;
@@ -35,6 +38,51 @@ uint8_t lineLength = 0, nextLine = 0, lineCount = 0;
 bool acknowledges(uint8_t address) {
   Wire.beginTransmission(address);
   return Wire.endTransmission() == 0;
+}
+
+bool readRegister(uint8_t address, uint8_t reg, uint8_t &value) {
+  Wire.beginTransmission(address);
+  Wire.write(reg);
+  if (Wire.endTransmission(false) != 0 || Wire.requestFrom(address, (uint8_t)1) != 1) return false;
+  value = Wire.read();
+  return true;
+}
+
+bool configureRegister(uint8_t address, uint8_t reg, uint8_t value) {
+  Wire.beginTransmission(address);
+  Wire.write(reg);
+  Wire.write(value);
+  if (Wire.endTransmission() != 0) return false;
+  uint8_t actual;
+  return readRegister(address, reg, actual) && actual == value;
+}
+
+bool startImu() {
+  for (uint8_t address : {0x68, 0x69}) {
+    uint8_t id;
+    if (!readRegister(address, 0x75, id)) continue;
+    if (id == 0x68) {
+      if (!mpu.begin(address, &Wire)) continue;
+      mpu.setAccelerometerRange(MPU6050_RANGE_8_G);
+      mpu.setGyroRange(MPU6050_RANGE_500_DEG);
+      mpu.setFilterBandwidth(MPU6050_BAND_21_HZ);
+      if (mpu.getAccelerometerRange() != MPU6050_RANGE_8_G ||
+          mpu.getGyroRange() != MPU6050_RANGE_500_DEG) continue;
+    } else if (id == 0x74) {
+      // MPU6515, identified on the team's tag. The two ranges match measureImu().
+      if (!configureRegister(address, 0x6b, 0x01)) continue;
+      delay(50);
+      if (!configureRegister(address, 0x6c, 0x00) ||
+          !configureRegister(address, 0x1b, 0x08) ||
+          !configureRegister(address, 0x1c, 0x10) ||
+          !configureRegister(address, 0x1a, 0x04) ||
+          !configureRegister(address, 0x1d, 0x04)) continue;
+    } else continue;
+    imuAddress = address;
+    imuId = id;
+    return true;
+  }
+  return false;
 }
 
 void recordByte(char c) {
@@ -193,6 +241,7 @@ String diagnostics() {
   if (receivedSentence) doc["sentence_age_ms"] = now - lastSentenceAt;
   doc["baud"] = JAYLOO_GPS_BAUD;
   doc["imu_address"] = imuReady ? imuAddress : 0;
+  doc["imu_id"] = imuId;
   doc["oled_address"] = oledAddress;
   doc["display_enabled"] = (bool)JAYLOO_OLED_ENABLED;
   if (gps.satellites.isValid() && gps.satellites.age() < 5000)
@@ -211,14 +260,9 @@ void setup() {
   bootId = esp_random();
   Wire.begin(JAYLOO_I2C_SDA, JAYLOO_I2C_SCL);
   Wire.setClock(100000);
-  if (mpu.begin(0x68, &Wire)) imuAddress = 0x68;
-  else if (mpu.begin(0x69, &Wire)) imuAddress = 0x69;
-  imuReady = imuAddress != 0;
+  Wire.setTimeOut(25);
+  imuReady = startImu();
   if (imuReady) {
-    mpu.setAccelerometerRange(MPU6050_RANGE_8_G);
-    mpu.setGyroRange(MPU6050_RANGE_500_DEG);
-    mpu.setFilterBandwidth(MPU6050_BAND_21_HZ);
-    imuReady = mpu.getAccelerometerRange() == MPU6050_RANGE_8_G && mpu.getGyroRange() == MPU6050_RANGE_500_DEG;
     // Keep the tag still for this short calibration. No assumption about gravity direction.
     float sum[3] = {0,0,0};
     for (int i=0; imuReady && i<100; i++) {
@@ -230,7 +274,7 @@ void setup() {
     if (imuReady) {
       for (int i=0; i<3; i++) gyroBias[i] = sum[i] / 100.0f;
     }
-  } else Serial.println("# MPU6050 unavailable; check 3V3, SDA5, SCL6, address 0x68");
+  } else Serial.println("# IMU unavailable; check 3V3, SDA5, SCL6 and sensor identity");
   gpsUart.begin(JAYLOO_GPS_BAUD, SERIAL_8N1, JAYLOO_GPS_RX, JAYLOO_GPS_TX);
 #if JAYLOO_OLED_ENABLED
   for (uint8_t address : {0x3C, 0x3D}) {
@@ -245,7 +289,8 @@ void setup() {
   }
 #endif
   WiFi.mode(WIFI_AP);
-  WiFi.softAP("JAYLOO-TAG-01", JAYLOO_AP_PASSWORD);
+  apReady = WiFi.softAP("JAYLOO-TAG-01", JAYLOO_AP_PASSWORD);
+  server.on("/", HTTP_GET, []() { server.send_P(200, "text/html; charset=utf-8", PHONE_PAGE); });
   server.on("/health", HTTP_GET, []() {
     server.sendHeader("Cache-Control", "no-store");
     server.send(200, "application/json", String("{\"device_id\":\"") + JAYLOO_TAG_ID + "\",\"version\":1,\"uptime_ms\":" + millis() + "}");
@@ -260,7 +305,7 @@ void setup() {
   });
   server.begin();
   publish(millis());
-  Serial.println("# AP JAYLOO-TAG-01 at 192.168.4.1");
+  Serial.println(apReady ? "# AP JAYLOO-TAG-01 at 192.168.4.1" : "# Wi-Fi AP startup failed");
 }
 
 void loop() {
@@ -286,8 +331,12 @@ void loop() {
     display.drawStr(1, 9, "KOICHU / 01");
     display.drawStr(1, 21, receiverFix && fixSeq && now-lastFixAt < 5000 ? "GPS FIX" : "GPS WAIT");
     display.setCursor(1, 34);
-    display.print("Wi-Fi ");
-    display.print(WiFi.softAPgetStationNum());
+    if (apReady) {
+      display.print("Wi-Fi ");
+      display.print(WiFi.softAPgetStationNum());
+    } else {
+      display.print("WI-FI ERROR");
+    }
     display.sendBuffer();
   }
 #endif

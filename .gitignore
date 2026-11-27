@@ -6,6 +6,7 @@ data/
 __pycache__/
 .pytest_cache/
 firmware/jayloo_tag/config.h
+firmware/**/build/
 firmware/diagnostics/koichu_bench/bench_display.h
 *.pyc
 .env

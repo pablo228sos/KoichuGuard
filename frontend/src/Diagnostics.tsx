@@ -50,7 +50,7 @@ export function Diagnostics({state,connected}:{state:Station|null;connected:bool
     <Health name={mode?sources[mode]:'Подключение'} value={live?'Пакеты идут':'Ожидание'} ok={live}
       detail={!connected?'Нет связи с сервером станции.':mode==='serial'?'USB CDC · 115200 бод. Закройте Serial Monitor и выберите порт платы.':'Подключите ноутбук к сети JAYLOO-TAG-01. Адрес тега 192.168.4.1.'}/>
     <Health name="NEO-M8N · UART" value={!report?'Нет отчёта':!uart?'Нет свежих байтов':!nmea?'Байты без NMEA':gps?'Фикс принят':qualityIssue?'Проверить HDOP':'Поиск фикса'} ok={!!report&&nmea&&gps} detail={uartAdvice}/>
-    <Health name="MPU6050 · I²C" value={imu?'Измеряет':live?'Нет данных':'Ожидание'} ok={imu}
+    <Health name="Датчик движения · I²C" value={imu?'Измеряет':live?'Нет данных':'Ожидание'} ok={imu}
       detail={imu?`Наклон поступает с тега${report?.imu_address?' · '+address(report.imu_address):''}. Медленно наклоните плату по двум осям.`:'Проверьте 3V3, землю, SDA 5 и SCL 6. После исправления проводки включите тег заново и подержите неподвижно.'}/>
     <Health name="Встроенный OLED" value={!report?'Нет отчёта':report.oled_address?address(report.oled_address):'Нет ответа'} ok={Boolean(report?.oled_address)}
       detail={report?.oled_address?`Адрес отвечает на I²C. Вывод ${report.display_enabled?'включён':'выключен в config.h'}. Изображение проверьте глазами.`:'Проверьте адрес сканером и рамку 72 × 40 на экране платы.'}/>

@@ -11,6 +11,7 @@ import '@fontsource/ibm-plex-mono/latin-400.css'
 import {Camera} from './Camera'
 import {Diagnostics} from './Diagnostics'
 import {Flock} from './Flock'
+import {FieldSummary} from './FieldSummary'
 import {readMapLines} from './geojson'
 import {Map, type Zone} from './Map'
 import {Twin} from './Twin'
@@ -227,6 +228,8 @@ function App() {
       </div>
     </header>
     {page==='flock'?<Flock/>:<main className="mission">
+      <FieldSummary state={state} connected={connected} outdoor={outdoor} openDiagnostics={()=>setDialog('diagnostics')}
+        openEvent={id=>void act(async()=>setIncident(await request<Incident>(`/api/events/${id}`)))}/>
       <div className="command-bar">
         <div><h1>{showcase?'Метка в движении':'Оперативный экран'}</h1><span className="muted">{showcase?`${sourceName} · ${outdoor?'Координаты GNSS':'Оптическое позиционирование ArUco'}`:'Координаты, движение и события стада'}</span></div>
         <div className="command-controls">
@@ -244,7 +247,7 @@ function App() {
         {alarmEvent&&<button onClick={()=>void act(async()=>setIncident(await request<Incident>(`/api/events/${alarmEvent.id}`)))}>Показать причину</button>}
       </section>}
       <div className="mission-grid">
-        <section className="panel map-panel">
+        <section className="panel map-panel" id="field-map">
           <div className="panel-head map-head">
             <div><h2>Позиция и геозона</h2><p>{outdoor?'На улице · GNSS':'В помещении · поверхность в метрах'}</p></div>
             <div className="segmented" aria-label="Режим позиционирования">
@@ -283,7 +286,7 @@ function App() {
           </footer>
         </section>
         <aside className="side-panel">
-          <section className="panel device-panel">
+          <section className="panel device-panel" id="field-twin">
             <div className="panel-head"><div><h2>Цифровой двойник</h2><p>{latest?.device_id??'TAG-01'} · Макет корпуса · {sourceName}</p></div>
               <button onClick={()=>setDialog('twin')}>Развернуть</button></div>
             <Twin key={state?.session_id} {...twinProps} paused={Boolean(dialog||incident)}/>

@@ -1,4 +1,21 @@
 :root {--surface:#151b1d;--line:#343e40;--muted:#acb9b9;--mint:#91e7ba}
+.field-summary {padding:16px;border:1px solid #496859;border-radius:16px;background:linear-gradient(145deg,#21342c,#151d1c 72%)}
+.field-heading {margin-bottom:14px}
+.field-heading small,.field-rows span {color:#adbfba;font-size:.76rem}
+.field-heading h2 {display:flex;gap:10px;align-items:center;margin-top:3px;font-size:clamp(1.35rem,5.7vw,1.8rem);line-height:1.2;letter-spacing:-.045em}
+.field-heading i {width:8px;height:8px;flex:none;border-radius:50%;background:var(--amber)}
+.field-heading i.ready {background:var(--mint)}
+.field-heading i.danger {background:var(--red)}
+.field-rows {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.field-rows>div {padding:10px;background:#101817;color:#edf1ed;border:1px solid var(--line);border-radius:9px;min-width:0}
+.field-rows b {display:block;margin:.2rem 0;font-size:.88rem;overflow-wrap:anywhere}
+.field-rows p {margin-top:5px;color:var(--muted);font-size:.74rem;line-height:1.45}
+.field-summary .field-event {width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;text-align:left;white-space:normal}
+.field-event small {white-space:nowrap;color:var(--muted)}
+.field-summary nav {display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.field-summary nav a {display:inline-flex;align-items:center;min-height:42px;padding:5px 11px;border:1px solid #547166;border-radius:7px;color:#d7fae7;text-decoration:none;font-size:.78rem;font-weight:700}
+.field-summary nav button {min-height:42px;max-width:100%}
+#field-map,#field-twin {scroll-margin-top:12px}
 .station {min-height:100dvh;background:linear-gradient(155deg,#141a1b,#0c1012 62%);color:#ecf1ee}
 .topbar {background:#101516;border-bottom-color:#2b3334}
 .brand-icon {border-color:#52655e;background:#1d2b26;border-radius:11px}

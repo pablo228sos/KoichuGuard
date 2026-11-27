@@ -11,14 +11,12 @@ function Health({name,value,detail,ok}:{name:string;value:string;detail:string;o
   return <div className="health-row"><div><h3>{name}</h3><p>{detail}</p></div><span className={'chip '+(ok?'good':'amber')}>{value}</span></div>
 }
 
-export function Diagnostics({state,connected}:{state:Station|null;connected:boolean}) {
+export function useDiagnostics(state:Station|null, connected:boolean) {
   const [reply,setReply]=useState<Reply|null>(null)
-  const [held,setHeld]=useState<string[]|null>(null)
   const id=state?.session_id
   const mode=state?.mode
   useEffect(()=>{
     setReply(null)
-    setHeld(null)
     if (!connected || !id || mode==='simulation') return
     const controller=new AbortController()
     let timer:number|undefined
@@ -32,14 +30,28 @@ export function Diagnostics({state,connected}:{state:Station|null;connected:bool
     void read()
     return ()=>{controller.abort();window.clearTimeout(timer)}
   },[connected,id,mode])
-  const report=connected&&reply?.session_id===id?reply?.report:null
+  return connected&&reply?.session_id===id?reply:null
+}
+
+export function gpsSignal(reply:Reply|null) {
+  if (!reply?.report) return 'unknown'
+  const recent=(ms:number|null)=>ms!=null&&ms+(reply.age_ms??0)<4000
+  if (!recent(reply.report.byte_age_ms)) return 'silent'
+  return recent(reply.report.sentence_age_ms)?'valid':'unreadable'
+}
+
+export function Diagnostics({state,connected}:{state:Station|null;connected:boolean}) {
+  const reply=useDiagnostics(state,connected)
+  const [held,setHeld]=useState<string[]|null>(null)
+  const report=reply?.report
+  const mode=state?.mode
   const live=connected&&state?.status==='live'
   const gps=live&&state?.gps_status==='fix'
   const imu=live&&Boolean(state?.packet?.imu.valid)
   if(mode==='simulation') return <div className="dialog-body"><h3>Сейчас выбран симулятор</h3><p>Подключите тег по USB или Wi-Fi на оперативном экране. Здесь появятся измерения с платы и строки приёмника NEO-M8N.</p></div>
-  const current=(ms:number|null|undefined)=>ms!=null&&ms+(reply?.age_ms??0)<4000
-  const uart=current(report?.byte_age_ms)
-  const nmea=current(report?.sentence_age_ms)
+  const signal=gpsSignal(reply)
+  const uart=signal==='valid'||signal==='unreadable'
+  const nmea=signal==='valid'
   const qualityIssue=live&&(state?.gps_status==='poor'||state?.gps_status==='no_quality')
   const uartAdvice=!report?'Ожидаем диагностический отчёт. Если телеметрия уже идёт, проверьте версию прошивки.':
     !uart?'Проверьте питание GPS, общую землю и провод от TX приёмника к GPIO0.':

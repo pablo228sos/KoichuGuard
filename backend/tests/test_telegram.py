@@ -1,0 +1,41 @@
+import asyncio
+import json
+
+import httpx
+
+from backend.app import telegram_alerts
+
+
+def test_telegram_opt_in_and_only_physical_events(monkeypatch):
+    monkeypatch.setenv("KOICHUGUARD_TELEGRAM_BOT_TOKEN", "1234:fixture")
+    monkeypatch.setenv("KOICHUGUARD_TELEGRAM_CHAT_ID", "-123")
+    monkeypatch.delenv("KOICHUGUARD_TELEGRAM_ENABLED", raising=False)
+    assert telegram_alerts.TelegramAlerts.configured() is None
+    monkeypatch.setenv("KOICHUGUARD_TELEGRAM_ENABLED", "1")
+    sent = []
+    client = httpx.AsyncClient
+
+    def fake_api(request):
+        sent.append((request.url.path, json.loads(request.content)))
+        return httpx.Response(200, json={"ok": True})
+
+    monkeypatch.setattr(telegram_alerts.httpx, "AsyncClient",
+                        lambda **options: client(transport=httpx.MockTransport(fake_api), **options))
+
+    async def run():
+        notifier = telegram_alerts.TelegramAlerts.configured()
+        event = {"source": "wifi", "type": "boundary", "reason": "За зоной", "time": "2026-11-27T10:00:00+00:00",
+                 "evidence": {"device_id": "TAG-01", "position": {"lat": 42.001, "lon": 74.123, "time": "2026-11-27T10:00:00+00:00"}}}
+        notifier.enqueue({**event, "source": "simulation"})
+        notifier.enqueue({**event, "source": "camera"})
+        notifier.enqueue(event)
+        task = asyncio.create_task(notifier.run())
+        await asyncio.wait_for(notifier._queue.join(), timeout=2)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        assert notifier.last_result == "sent"
+
+    asyncio.run(run())
+    assert len(sent) == 1 and sent[0][0].endswith("/sendMessage")
+    assert sent[0][1]["chat_id"] == "-123"
+    assert "TAG-01" in sent[0][1]["text"] and "42.00100, 74.12300" in sent[0][1]["text"]

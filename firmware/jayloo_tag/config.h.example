@@ -1,0 +1,10 @@
+#pragma once
+// Copy to config.h and choose a private password of at least eight characters.
+#define JAYLOO_AP_PASSWORD "replace-me-1234"
+#define JAYLOO_TAG_ID "TAG-01"
+#define JAYLOO_I2C_SDA 5
+#define JAYLOO_I2C_SCL 6
+#define JAYLOO_GPS_RX 0
+#define JAYLOO_GPS_TX 1
+#define JAYLOO_GPS_BAUD 9600
+#define JAYLOO_OLED_ENABLED 0 // Set to 1 after passing diagnostics/koichu_i2c_oled on the board.

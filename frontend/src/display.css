@@ -1,0 +1,91 @@
+:root {--surface:#151b1d;--line:#343e40;--muted:#acb9b9;--mint:#91e7ba}
+.station {min-height:100dvh;background:linear-gradient(155deg,#141a1b,#0c1012 62%);color:#ecf1ee}
+.topbar {background:#101516;border-bottom-color:#2b3334}
+.brand-icon {border-color:#52655e;background:#1d2b26;border-radius:11px}
+.topbar nav {border:1px solid #30393a;border-radius:12px;padding:3px;background:#121718}
+.topbar nav button {padding:8px 14px;border-radius:8px;color:#abbbba}
+.topbar nav button[aria-pressed=true] {background:#303a37;border-color:#42504a;color:#eef9f2}
+.header-actions>button,.alarm-settings {background:transparent;border-color:#37413f}
+.panel {border-radius:14px;box-shadow:0 4px 18px #0002}
+.panel-head h2 {font-size:17px;letter-spacing:-.04em}
+.command-bar h1 {font-size:clamp(26px,2.5vw,39px);letter-spacing:-.055em}
+.segmented {background:#101516;border-color:#37423f}
+.segmented button[aria-pressed=true] {color:#d4f5df;background:#2b3d33;border-color:#4b6959}
+.command-controls .diag-trigger {border-color:#789688;background:#1e3029;color:#d3f0de}
+.map-toolbar {background:#141a1b}
+.map-toolbar button {background:#1a2223;border-color:#394646}
+.map-caption {max-width:67%;text-align:right;background:#131a1ce8;border:1px solid #465353;padding:5px 8px;border-radius:5px;letter-spacing:.02em;line-height:1.4}
+.map-caption a {color:#c2d7cc;pointer-events:auto}
+.map-empty {position:absolute;inset:24% 12% 18%;display:grid;place-items:center;text-align:center;pointer-events:none}
+.map-empty>div {padding:16px 20px;background:#141c1eee;border:1px solid #53615c;border-radius:12px;font-family:Manrope,sans-serif;box-shadow:0 8px 30px #0004}
+.map-empty h3 {font-size:clamp(16px,1.3vw,22px);letter-spacing:-.045em}
+.map-empty p {margin:5px 0 12px;color:var(--muted);font-size:12px;line-height:1.5}
+.map-empty button {pointer-events:auto}
+.map-readouts {background:#111718}
+.map-readouts strong,.twin-controls b,.device-readout b,.diag-metrics dd {font-variant-numeric:tabular-nums}
+.map-readouts>div+div {border-left:1px solid #35403f;padding-left:14px}
+.model-stage {background:radial-gradient(ellipse at 43% 37%,#475553,#283533 36%,#192321 70%,#141b1a)}
+.model-reticle {opacity:.38;background-size:36px 36px}
+.model-label {border-left:2px solid #a5cdb7;padding-left:7px;letter-spacing:.085em;color:#c2d0c9}
+.twin-controls {background:#141c1b}
+.twin-controls b {font-size:18px}
+.dialog,.dialog .panel-head {background:#1a2223}
+.dialog-backdrop {backdrop-filter:none;background:#060a0ddd}
+.health-row {display:flex;justify-content:space-between;gap:16px;align-items:center;border-bottom:1px solid var(--line);padding:7px 0 14px}
+.health-row h3,.surface-check h3,.nmea-head h3 {font-size:15px}
+.health-row p {color:var(--muted);font-size:13px;margin-top:4px;max-width:61ch}
+.diag-metrics {display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:8px;background:#131a1b;gap:14px;padding:14px}
+.diag-metrics dt {font-size:11px;color:var(--muted)}
+.diag-metrics dd {font:19px var(--mono)}
+.nmea-head,.alarm-banner {display:flex;align-items:center;gap:12px}
+.nmea-head {justify-content:space-between}
+.nmea-log {margin:0;min-height:64px;overflow:auto;padding:14px;max-width:100%;color:#b8e7cc;font:12px/1.8 var(--mono);background:#0c1312;border-radius:6px}
+.hardware-diagnostics {min-width:0;grid-template-columns:minmax(0,1fr)}
+.surface-check {padding:14px;border:1px solid #476254;border-radius:10px;display:grid;gap:10px}
+.alarm-banner {color:#ffdfd8;padding:10px 18px;border:1px solid #ac5146;border-radius:12px;background:linear-gradient(110deg,#572622,#301b1c 75%);flex-shrink:0}
+.alarm-banner strong,.alarm-banner small {display:block}
+.alarm-banner strong {font-size:clamp(21px,2vw,34px);letter-spacing:-.045em;line-height:1.15}
+.alarm-banner small {color:#f4bdb2;font:11px var(--mono);margin-bottom:3px}
+.alarm-banner button {margin-left:auto;border-color:#9b635a;background:#412728;color:#ffe2db;white-space:normal}
+.alarm-symbol {display:grid;place-items:center;width:36px;height:36px;border:2px solid #f19886;border-radius:50%;font-weight:bold;font-size:23px;flex:none;animation:alarm-ring 2.2s ease-out infinite}
+@keyframes alarm-ring {0%{box-shadow:0 0 0 0 #ee796455}80%,100%{box-shadow:0 0 0 10px #ee796400}}
+.showcase .alarm-settings {display:none}
+.showcase .device-panel .panel-head button {display:none}
+.showcase .map-readouts strong {font-family:Manrope,sans-serif;font-size:clamp(16px,1.14vw,25px);font-weight:700;letter-spacing:-.035em}
+.showcase .twin-controls>div {display:grid;gap:2px}
+.showcase .twin-controls b {font:700 clamp(23px,2.45vw,50px)/1.12 Manrope,sans-serif;letter-spacing:-.045em;font-variant-numeric:tabular-nums}
+.showcase .twin-controls {padding:12px 16px}
+.showcase .panel-head h2 {font-size:clamp(16px,1.15vw,23px)}
+@media(min-width:1000px) {
+ .showcase .mission-grid {grid-template-columns:minmax(0,1.27fr) minmax(340px,1fr);grid-template-rows:minmax(0,1fr) clamp(115px,15vh,165px)}
+ .showcase .side-panel {grid-template-rows:minmax(0,1fr) clamp(115px,15vh,165px)}
+ .showcase .map-toolbar [aria-pressed],.showcase .map-toolbar input+button,.showcase .map-toolbar button:nth-last-child(2) {display:none}
+ .showcase .model-stage {min-height:105px}
+}
+@media(max-width:950px) and (min-width:781px) {
+ .topbar {grid-template-columns:auto 1fr auto;gap:5px}
+ .topbar nav button {padding:8px}
+ .header-actions {gap:5px}
+}
+@media(max-width:780px) {
+ .mission {padding:12px}
+ .topbar nav {width:auto}
+ .topbar nav button {padding:7px 10px}
+ .map-readouts>div:nth-child(3) {padding-left:0;border:0}
+ .command-bar h1 {font-size:28px}
+ .showcase .side-panel {grid-template-rows:360px minmax(135px,210px)}
+ .alarm-banner {padding:10px}
+}
+@media(max-width:470px) {
+ .topbar {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+ .topbar nav {grid-row:2;grid-column:1/-1;justify-self:start}
+ .header-actions {flex-wrap:wrap;justify-content:flex-end;max-width:175px}
+ .header-actions .link-status {display:flex;width:100%;justify-content:end}
+ .command-controls {gap:6px}
+ .command-controls .segmented {flex-basis:100%;width:fit-content;flex-grow:0}
+ .command-controls .segmented button {flex:1}
+ .map-caption {font-size:8px}
+ .diag-metrics {grid-template-columns:1fr 1fr}
+}
+@media(prefers-reduced-motion:reduce){.alarm-symbol{animation:none}}
+

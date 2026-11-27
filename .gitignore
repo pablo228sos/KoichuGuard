@@ -1,0 +1,11 @@
+.venv/
+frontend/node_modules/
+frontend/dist/
+frontend/tsconfig.tsbuildinfo
+data/
+__pycache__/
+.pytest_cache/
+firmware/jayloo_tag/config.h
+*.pyc
+.env
+.env.*

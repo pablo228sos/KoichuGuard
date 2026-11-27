@@ -272,7 +272,7 @@ function App() {
               <button disabled={!connected||(outdoor?!origin:!vision?.calibration)} aria-pressed={picking} onClick={()=>setPicking(!picking)}>Центр на карте</button>
             </div>
           </div>
-          <Map key={`${mode}/${state?.session_id}`} zone={zone} location={point} route={route} confirmed={confirmed} outside={Boolean(outside)}
+          <Map key={`${mode}/${state?.session_id}/${outdoor&&!origin?'overview':'tracking'}`} zone={zone} location={point} route={route} confirmed={confirmed} outside={Boolean(outside)}
             onInspect={()=>{if(outdoor)setDialog('diagnostics');else {setCameraMounted(true);setDialog('camera')}}}
             bounds={outdoor?null:vision?.calibration} indoor={!outdoor} geoOrigin={outdoor?origin:null} picking={picking} onPick={place} onResizeZone={resizeZone}
             mapLines={outdoor?mapLines.map(line=>line.map(project)):undefined} />

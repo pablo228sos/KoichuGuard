@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from 'react'
 import {number, type GpsPoint, type Point} from './station'
 
 export type Zone = Point & {radius_m: number}
+const BISHKEK_OVERVIEW = {lat:42.8745, lon:74.570}
 type Bounds = {width_m: number; height_m: number}
 
 export function Map({zone, location, route, outside, confirmed, bounds, indoor, geoOrigin, picking, onPick, onResizeZone, mapLines, onInspect}: {
@@ -31,10 +32,13 @@ export function Map({zone, location, route, outside, confirmed, bounds, indoor, 
   const origin = project(zone ?? {x:0,y:0})
   const tag = location && project(location)
   const color = outside && confirmed ? '#fb938c' : '#67e4ad'
-  const eastMetres = 111320*Math.cos((geoOrigin?.lat??0)*Math.PI/180)
-  const localCorner = (lat:number,lon:number)=>project({x:(lon-geoOrigin!.lon)*eastMetres,y:(lat-geoOrigin!.lat)*111132})
-  const nw = geoOrigin && !indoor && !mapLines?.length ? localCorner(42.878,74.565) : null
-  const se = nw ? localCorner(42.871,74.575) : null
+  const reference = geoOrigin ?? BISHKEK_OVERVIEW
+  const preview = !indoor && !geoOrigin
+  const eastMetres = 111320*Math.cos(reference.lat*Math.PI/180)
+  const localCorner = (lat:number,lon:number)=>project({x:(lon-reference.lon)*eastMetres,y:(lat-reference.lat)*111132})
+  const showBaseLayer = !indoor && !mapLines?.length
+  const nw = showBaseLayer ? localCorner(42.878,74.565) : null
+  const se = showBaseLayer ? localCorner(42.871,74.575) : null
   const showCity = nw && se && nw.x<size.x && se.x>0 && nw.y<size.y && se.y>0
   const planeOrigin = bounds && project({x:0,y:bounds.height_m})
   const zoomBy = (factor: number) => setManualView({center, zoom:Math.max(.15, Math.min(28,zoom*factor))})
@@ -114,11 +118,12 @@ export function Map({zone, location, route, outside, confirmed, bounds, indoor, 
         <text x={tag.x + 15} y={tag.y - 10} fill="#e0eae9" fontSize="10">{confirmed ? 'ПОЗИЦИЯ' : 'ПОСЛЕДНЯЯ ТОЧКА'}</text>
       </g>}
     </svg>
-    {!picking&&!location&&!zone&&!(indoor?bounds:geoOrigin)&&<div className="map-empty"><div>
-      <h3>{indoor?'Задайте плоскость стола':'Ожидаем координаты метки'}</h3>
-      <p>{indoor?'Камера определит положение маркера в метрах.':'Точка появится после первого пригодного GPS-фикса.'}</p>
-      <button onClick={onInspect}>{indoor?'Настроить камеру':'Проверить приёмник'}</button>
+    {indoor&&!picking&&!location&&!zone&&!bounds&&<div className="map-empty"><div>
+      <h3>Задайте плоскость стола</h3>
+      <p>Камера определит положение маркера в метрах.</p>
+      <button onClick={onInspect}>Настроить камеру</button>
     </div></div>}
+    {preview&&<div className="map-preview-note"><span>Обзор Бишкека · ждём GPS</span><button onClick={onInspect}>Проверить GPS</button></div>}
     {picking && <div className="map-instruction">Щёлкните по карте, чтобы поставить центр</div>}
     <div className="compass">{indoor ? 'Y' : 'N'} <span>↑</span></div>
     <div className="map-actions">

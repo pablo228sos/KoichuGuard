@@ -33,6 +33,9 @@
 .map-toolbar button {background:#1a2223;border-color:#394646}
 .map-caption {max-width:67%;text-align:right;background:#131a1ce8;border:1px solid #465353;padding:5px 8px;border-radius:5px;letter-spacing:.02em;line-height:1.4}
 .map-caption a {color:#c2d7cc;pointer-events:auto}
+.map-preview-note {position:absolute;top:14px;left:58px;right:56px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;pointer-events:none;text-align:center}
+.map-preview-note span {background:#131a1ce8;border:1px solid #465353;border-radius:6px;padding:6px 8px;color:#e0eee7;font-size:10px}
+.map-preview-note button {pointer-events:auto;padding:5px 8px;font-size:10px}
 .map-empty {position:absolute;inset:24% 12% 18%;display:grid;place-items:center;text-align:center;pointer-events:none}
 .map-empty>div {padding:16px 20px;background:#141c1eee;border:1px solid #53615c;border-radius:12px;font-family:Manrope,sans-serif;box-shadow:0 8px 30px #0004}
 .map-empty h3 {font-size:clamp(16px,1.3vw,22px);letter-spacing:-.045em}

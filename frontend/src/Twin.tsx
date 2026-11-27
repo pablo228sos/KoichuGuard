@@ -2,7 +2,7 @@ import {useEffect, useRef, useState} from 'react'
 import * as THREE from 'three'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import {number, type Point, type Vec} from './station'
-import {advanceTwinPose, animateTwinTilt, trackTwinTilt, twinAngles} from './twinTilt'
+import {advanceTwinPose, animateTwinTilt, collarAxes, trackTwinTilt, twinAngles} from './twinTilt'
 
 type PoseSample = {acceleration: Vec; gyro?: Vec; uptime: number; boot: string}
 
@@ -43,7 +43,7 @@ export function Twin({acceleration, gyro, uptime, boot, fresh, simulated, expand
       let updated = false
       if (sample && (sample.boot!==lastSample?.boot || sample.uptime!==lastSample.uptime)) {
         if (!lastSample || lastSample.boot!==sample.boot) {
-          trackTwinTilt(sensorPose,sample.acceleration)
+          trackTwinTilt(sensorPose,sample.gyro?collarAxes(sample.acceleration):sample.acceleration)
         } else if (sample.gyro) {
           const seconds=((sample.uptime-lastSample.uptime)>>>0)/1000
           advanceTwinPose(sensorPose,sample.acceleration,sample.gyro,seconds)

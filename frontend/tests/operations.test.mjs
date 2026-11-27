@@ -22,13 +22,36 @@ test('a turn about the measured Z axis keeps the face aimed in the same directio
   for(let step=1;step<=6;step++){
     const expected = reference.clone().multiply(new Quaternion().setFromAxisAngle(front,step*Math.PI/36))
     const acceleration=up.clone().applyQuaternion(expected.clone().invert()).toArray()
-    advanceTwinPose(pose,acceleration,[0,0,25],.2)
+    advanceTwinPose(pose,[-acceleration[1],acceleration[0],acceleration[2]],[0,0,25],.2)
     assert.ok(pose.angleTo(expected)<1e-6)
     assert.ok(front.clone().applyQuaternion(pose).distanceTo(front.clone().applyQuaternion(reference))<1e-6)
   }
   const angles=twinAngles(reference.clone().invert().multiply(pose))
   assert.ok(Math.abs(angles.x+30)<1e-6)
   assert.ok(Math.abs(angles.y)<1e-6)
+})
+
+test('measured collar inputs point the face left, right, up and down on the model', () => {
+  const front=new Vector3(0,0,1)
+  const up=new Vector3(0,9.80665,0)
+  const moves=[
+    {gyro:[30,0,0],axis:[0,-1,0],face:[-.5,0]},
+    {gyro:[-30,0,0],axis:[0,1,0],face:[.5,0]},
+    {gyro:[0,-30,0],axis:[-1,0,0],face:[0,.5]},
+    {gyro:[0,30,0],axis:[1,0,0],face:[0,-.5]},
+  ]
+  for(const {gyro,axis,face} of moves){
+    const pose=new Quaternion()
+    const rotationAxis=new Vector3(...axis)
+    for(let sample=1;sample<=5;sample++){
+      const expected=new Quaternion().setFromAxisAngle(rotationAxis,sample*Math.PI/30)
+      const gravity=up.clone().applyQuaternion(expected.invert())
+      advanceTwinPose(pose,[-gravity.y,gravity.x,gravity.z],gyro,.2)
+    }
+    const direction=front.clone().applyQuaternion(pose)
+    assert.ok(Math.abs(direction.x-face[0])<1e-6)
+    assert.ok(Math.abs(direction.y-face[1])<1e-6)
+  }
 })
 
 test('3D twin passes vertical without flipping from one physical sample to the next', () => {

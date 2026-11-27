@@ -4,6 +4,11 @@ import type {Vec} from './station'
 const MODEL_UP = new Vector3(0, 1, 0)
 const STANDARD_GRAVITY = 9.80665
 
+// The PCB is mounted a quarter turn within the enclosure's front plane.
+export function collarAxes([x,y,z]:Vec): Vec {
+  return [y,-x,z]
+}
+
 export function simulatedTwinAcceleration(roll: number, pitch: number): Vec {
   const rollRadians = roll*Math.PI/180
   const pitchRadians = pitch*Math.PI/180
@@ -30,9 +35,7 @@ export function trackTwinTilt(pose: Quaternion, [x, y, z]: Vec, weight = 1) {
 
 export function advanceTwinPose(pose: Quaternion, acceleration: Vec, gyro: Vec, seconds: number) {
   if (seconds <= 0 || seconds > .65) return
-  const [x,y,z] = gyro
-  // On the assembled enclosure, sensor Z is perpendicular to the OLED face.
-  const axis = new Vector3(x,y,z)
+  const axis = new Vector3(...collarAxes(gyro))
   const speed = axis.length()
   if (speed >= 1.5) {
     axis.divideScalar(speed)
@@ -40,7 +43,7 @@ export function advanceTwinPose(pose: Quaternion, acceleration: Vec, gyro: Vec, 
   }
   // A weak gravity correction anchors tilt while the measured gyro sets the
   // short-term rotation axis, even when the board is being moved sideways.
-  trackTwinTilt(pose,acceleration,-Math.expm1(-seconds/1.1))
+  trackTwinTilt(pose,collarAxes(acceleration),-Math.expm1(-seconds/1.1))
 }
 
 export function animateTwinTilt(pose: Quaternion, target: Quaternion, seconds: number): boolean {

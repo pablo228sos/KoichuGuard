@@ -1,7 +1,6 @@
 """Share a running KoichuGuard station with a paired browser on the same Wi-Fi."""
 
 import argparse
-import asyncio
 import ipaddress
 import secrets
 
@@ -11,10 +10,7 @@ from starlette.applications import Starlette
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse, RedirectResponse, Response
-from starlette.routing import Route, WebSocketRoute
-from starlette.websockets import WebSocket, WebSocketDisconnect
-from websockets.asyncio.client import connect
-from websockets.exceptions import WebSocketException
+from starlette.routing import Route
 
 
 def phone_station(address: str, port: int, station_port: int, pairing: str) -> Starlette:
@@ -52,38 +48,8 @@ def phone_station(address: str, port: int, station_port: int, pairing: str) -> S
                 forwarded[header] = reply.headers[header]
         return Response(reply.content, reply.status_code, headers=forwarded)
 
-    async def telemetry(socket: WebSocket):
-        correct_cookie = secrets.compare_digest(socket.cookies.get(cookie, "").encode(), pairing.encode())
-        if not correct_cookie or socket.headers.get("origin") != origin:
-            await socket.close(code=1008)
-            return
-        await socket.accept()
-
-        async def watch_disconnect():
-            while (await socket.receive())["type"] != "websocket.disconnect":
-                pass
-
-        async def forward_updates(device_socket):
-            async for state in device_socket:
-                await socket.send_text(state)
-
-        try:
-            async with connect(f"ws://127.0.0.1:{station_port}/ws", proxy=None) as device:
-                tasks = [asyncio.create_task(watch_disconnect()), asyncio.create_task(forward_updates(device))]
-                try:
-                    done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-                    for task in done:
-                        task.result()
-                finally:
-                    for task in tasks:
-                        task.cancel()
-                    await asyncio.gather(*tasks, return_exceptions=True)
-        except (OSError, RuntimeError, WebSocketException, WebSocketDisconnect):
-            pass
-
     app = Starlette(routes=[
         Route("/phone/{code}", pair),
-        WebSocketRoute("/ws", telemetry),
         Route("/{path:path}", page, methods=["GET", "POST", "PUT", "DELETE", "PATCH"]),
     ])
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[address])

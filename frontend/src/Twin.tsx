@@ -1,23 +1,27 @@
 import {useEffect, useRef, useState} from 'react'
 import * as THREE from 'three'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import {number, orientationTarget, type Point, type Vec} from './station'
-import {animateTwinTilt, trackTwinTilt} from './twinTilt'
+import {number, type Point, type Vec} from './station'
+import {advanceTwinPose, animateTwinTilt, trackTwinTilt, twinAngles} from './twinTilt'
 
-export function Twin({roll, pitch, acceleration, fresh, simulated, expanded = false, paused=false}: {
-  roll: number; pitch: number; acceleration?: Vec; fresh: boolean; simulated: boolean; expanded?: boolean; paused?:boolean
+type PoseSample = {acceleration: Vec; gyro?: Vec; uptime: number; boot: string}
+
+export function Twin({acceleration, gyro, uptime, boot, fresh, simulated, expanded = false, paused=false}: {
+  acceleration?: Vec; gyro?: Vec; uptime?:number; boot?:string
+  fresh: boolean; simulated: boolean; expanded?: boolean; paused?:boolean
 }) {
   const host = useRef<HTMLDivElement>(null)
-  const current = useRef<Vec | undefined>(undefined)
+  const current = useRef<PoseSample | null>(null)
   const zeroRequested = useRef(false)
   const repaint = useRef(true)
   const paint = useRef<((pose: THREE.Quaternion) => void) | null>(null)
   const suspended = useRef(paused)
   suspended.current=paused
-  const [offset, setOffset] = useState<Point>({x: 0, y: 0})
+  const [readout, setReadout] = useState<Point>({x: 0, y: 0})
   const [fallback, setFallback] = useState(false)
-  const target = orientationTarget(roll, pitch, fresh, offset)
-  current.current = fresh ? acceleration : undefined
+  current.current = fresh&&acceleration&&uptime!=null&&boot
+    ? {acceleration,gyro:simulated?undefined:gyro,uptime,boot}
+    : null
 
   useEffect(() => {
     const sensorPose = new THREE.Quaternion()
@@ -26,7 +30,7 @@ export function Twin({roll, pitch, acceleration, fresh, simulated, expanded = fa
     const destination = new THREE.Quaternion()
     const cssMatrix = new THREE.Matrix4()
     const flipY = new THREE.Matrix4().makeScale(1,-1,1)
-    let lastSample: Vec | undefined
+    let lastSample: PoseSample | null = null
     let lastFrame = 0
     let raf = 0
     function render(time: number) {
@@ -36,15 +40,26 @@ export function Twin({roll, pitch, acceleration, fresh, simulated, expanded = fa
       if (document.hidden || suspended.current) return
 
       const sample = current.current
-      if (sample && sample !== lastSample) {
-        trackTwinTilt(sensorPose, sample)
+      let updated = false
+      if (sample && (sample.boot!==lastSample?.boot || sample.uptime!==lastSample.uptime)) {
+        if (!lastSample || lastSample.boot!==sample.boot) {
+          trackTwinTilt(sensorPose,sample.acceleration)
+        } else if (sample.gyro) {
+          const seconds=((sample.uptime-lastSample.uptime)>>>0)/1000
+          advanceTwinPose(sensorPose,sample.acceleration,sample.gyro,seconds)
+        } else {
+          trackTwinTilt(sensorPose,sample.acceleration)
+        }
         lastSample = sample
+        updated = true
       }
       if (sample && zeroRequested.current) {
         zeroRequested.current = false
         zeroPose.copy(sensorPose).invert()
+        updated = true
       }
       destination.multiplyQuaternions(zeroPose, sensorPose)
+      if (updated) setReadout(twinAngles(destination))
       const animated = animateTwinTilt(shown, destination, seconds)
       if (!animated && !repaint.current) return
       repaint.current = false
@@ -84,7 +99,7 @@ export function Twin({roll, pitch, acceleration, fresh, simulated, expanded = fa
     element.append(renderer.domElement)
     const scene = new THREE.Scene()
     const camera = new THREE.PerspectiveCamera(33, 1, 0.1, 50)
-    camera.position.set(0, 1.0, 5.3)
+    camera.position.set(0, 0, 5.3)
     camera.lookAt(0, 0, 0)
     scene.add(new THREE.HemisphereLight('#e6f5ff', '#26323b', 2.2))
     const key = new THREE.DirectionalLight('#e2f1ff', 3.2)
@@ -94,8 +109,6 @@ export function Twin({roll, pitch, acceleration, fresh, simulated, expanded = fa
     rim.position.set(4, 1, -1)
     scene.add(rim)
     const tag = new THREE.Group()
-    const displayPose = new THREE.Quaternion().setFromEuler(new THREE.Euler(-.1,-.37,-.08))
-    tag.quaternion.copy(displayPose)
     scene.add(tag)
     const box = (w: number, h: number, depth: number, radius: number, color: number, x: number, y: number, z: number, metalness = .15) => {
       const mesh = new THREE.Mesh(new RoundedBoxGeometry(w,h,depth,3,radius),
@@ -155,7 +168,7 @@ export function Twin({roll, pitch, acceleration, fresh, simulated, expanded = fa
     observer.observe(element)
     resize()
     function draw(pose: THREE.Quaternion) {
-      tag.quaternion.multiplyQuaternions(displayPose, pose)
+      tag.quaternion.copy(pose)
       renderer.render(scene, camera)
     }
     paint.current = draw
@@ -175,7 +188,7 @@ export function Twin({roll, pitch, acceleration, fresh, simulated, expanded = fa
   }, [])
 
   return <div className={`twin ${expanded ? 'expanded' : ''}`}>
-    <div className={`model-stage ${fallback ? 'fallback' : ''}`} ref={host} data-roll={target?.x} data-pitch={target?.y}>
+    <div className={`model-stage ${fallback ? 'fallback' : ''}`} ref={host} data-roll={fresh?readout.x:undefined} data-pitch={fresh?readout.y:undefined}>
       <div className="model-reticle" />
       {fallback && <div className="model-2d" style={{transform:'perspective(400px) var(--twin-fallback-transform, scale(1))'}}>
         <span>TAG / 01</span>
@@ -183,9 +196,9 @@ export function Twin({roll, pitch, acceleration, fresh, simulated, expanded = fa
       <span className="model-label">{fallback ? '2D · ' : ''}{fresh ? simulated ? 'ИМИТАЦИЯ IMU' : 'IMU АКТИВЕН' : 'НАКЛОН НЕДОСТУПЕН'}</span>
     </div>
     <div className="twin-controls">
-      <div>Крен <b>{fresh ? number(target?.x) + '°' : '—'}</b></div>
-      <div>Тангаж <b>{fresh ? number(target?.y) + '°' : '—'}</b></div>
-      <button disabled={!fresh} onClick={() => {zeroRequested.current=true;setOffset({x:roll,y:pitch})}}>Обнулить</button>
+      <div>Крен <b>{fresh ? number(readout.x) + '°' : '—'}</b></div>
+      <div>Тангаж <b>{fresh ? number(readout.y) + '°' : '—'}</b></div>
+      <button disabled={!fresh} onClick={() => {zeroRequested.current=true}}>Обнулить</button>
     </div>
   </div>
 }

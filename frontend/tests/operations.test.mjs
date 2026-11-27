@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Quaternion, Vector3} from 'three'
-import {animateTwinTilt, simulatedTwinAcceleration, trackTwinTilt} from '../src/twinTilt.ts'
-import {activeAlert, effectiveStatus, orientationTarget} from '../src/station.ts'
+import {advanceTwinPose, animateTwinTilt, simulatedTwinAcceleration, trackTwinTilt, twinAngles} from '../src/twinTilt.ts'
+import {activeAlert, effectiveStatus} from '../src/station.ts'
 import {flockSignal, measureFlock, seedFlock, stepFlock} from '../src/flockModel.ts'
 import {readMapLines} from '../src/geojson.ts'
 
@@ -14,11 +14,21 @@ test('backend loss overrides held online state and a fresh snapshot restores it'
   assert.equal(effectiveStatus(online,true,0),'live')
 })
 
-test('twin accepts orientation after connecting and invalidates it on loss', () => {
-  const offset = {x:32,y:-14}
-  assert.equal(orientationTarget(55,10,false,offset),null)
-  assert.deepEqual(orientationTarget(55,10,true,offset),{x:23,y:24})
-  assert.deepEqual(orientationTarget(32,-14,true,offset),{x:0,y:0})
+test('a turn about the measured Z axis keeps the face aimed in the same direction', () => {
+  const reference = new Quaternion().setFromAxisAngle(new Vector3(1,0,0),.25)
+  const pose = reference.clone()
+  const front = new Vector3(0,0,1)
+  const up = new Vector3(0,9.80665,0)
+  for(let step=1;step<=6;step++){
+    const expected = reference.clone().multiply(new Quaternion().setFromAxisAngle(front,step*Math.PI/36))
+    const acceleration=up.clone().applyQuaternion(expected.clone().invert()).toArray()
+    advanceTwinPose(pose,acceleration,[0,0,25],.2)
+    assert.ok(pose.angleTo(expected)<1e-6)
+    assert.ok(front.clone().applyQuaternion(pose).distanceTo(front.clone().applyQuaternion(reference))<1e-6)
+  }
+  const angles=twinAngles(reference.clone().invert().multiply(pose))
+  assert.ok(Math.abs(angles.x+30)<1e-6)
+  assert.ok(Math.abs(angles.y)<1e-6)
 })
 
 test('3D twin passes vertical without flipping from one physical sample to the next', () => {
@@ -28,8 +38,8 @@ test('3D twin passes vertical without flipping from one physical sample to the n
     const sample = simulatedTwinAcceleration(0, degrees)
     trackTwinTilt(pose, sample)
     assert.ok(previous.angleTo(pose)<.09, `Jump near ${degrees} degrees`)
-    const direction = new Vector3(sample[1],-sample[2],-sample[0]).normalize().applyQuaternion(pose)
-    assert.ok(direction.distanceTo(new Vector3(0,-1,0))<1e-6)
+    const direction = new Vector3(...sample).normalize().applyQuaternion(pose)
+    assert.ok(direction.distanceTo(new Vector3(0,1,0))<1e-6)
   }
   const beforeImpact = pose.clone()
   trackTwinTilt(pose, [12,9,7])

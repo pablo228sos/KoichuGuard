@@ -214,7 +214,8 @@ function App() {
   const alarmEvent=alert&&state?.events.find(e=>e.type===alert.type&&e.source===alert.source)
   const roll=latest?.imu.roll_deg??0
   const pitch=latest?.imu.pitch_deg??0
-  const twinProps={roll,pitch,acceleration:demo?simulatedTwinAcceleration(roll,pitch):latest?.imu.accel_mps2,fresh:imuFresh,simulated:demo}
+  const twinProps={acceleration:demo?simulatedTwinAcceleration(roll,pitch):latest?.imu.accel_mps2,
+    gyro:latest?.imu.gyro_dps,uptime:latest?.uptime_ms,boot:latest?.boot_id,fresh:imuFresh,simulated:demo}
   return <div className={'station'+(showcase&&page==='mission'?' showcase':'')}>
     <header className="topbar">
       <div className="brand"><span className="brand-icon"><Mountain/></span><div><strong>KoichuGuard</strong><span>ПОЛЕВАЯ СТАНЦИЯ</span></div></div>

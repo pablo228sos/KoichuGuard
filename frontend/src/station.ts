@@ -13,7 +13,7 @@ export type Station = {
   age_ms: number | null; fix_age_ms: number | null
   gps_status: 'fix' | 'stale' | 'poor' | 'no_quality' | 'no_fix'
   packet: {
-    device_id: string; seq: number
+    device_id: string; seq: number; uptime_ms: number; boot_id: string
     gps: {satellites: number | null; hdop: number | null}
     imu: {valid: boolean; roll_deg: number; pitch_deg: number; accel_mps2: Vec; gyro_dps: Vec}
   } | null
@@ -67,10 +67,4 @@ export function activeAlert(state:Station|null, connected:boolean, indoor:boolea
 }
 export function effectiveStatus(state: Pick<Station, 'status'> | null, connected: boolean, receivedAgo: number): Station['status'] | 'backend_lost' {
   return connected && receivedAgo < SOCKET_TIMEOUT_MS ? state?.status ?? 'disconnected' : 'backend_lost'
-}
-
-export function orientationTarget(roll: number, pitch: number, fresh: boolean, offset: Point) {
-  if (!fresh) return null
-  const wrap = (degrees: number) => ((degrees + 180) % 360 + 360) % 360 - 180
-  return {x: wrap(roll - offset.x), y: wrap(pitch - offset.y)}
 }

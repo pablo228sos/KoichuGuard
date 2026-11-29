@@ -22,13 +22,17 @@ export function FieldSummary({state, connected, outdoor, openDiagnostics, openEv
   const live=connected&&state?.status==='live'
   const simulated=state?.mode==='simulation'
   const alarm=activeAlert(state, connected, !outdoor)
-  const locationKnown=outdoor?live&&state?.gps_status==='fix':connected&&state?.vision.status==='tracked'
+  const laptop=state?.position_source==='laptop'
+  const approximate=outdoor&&connected&&laptop&&state?.gps_status==='poor'&&state.position
+  const locationKnown=outdoor?connected&&(live||laptop)&&state?.gps_status==='fix':connected&&state?.vision.status==='tracked'
   const fence=outdoor?state?.fence:state?.vision.fence
   const outside=locationKnown&&fence&&(outdoor?state?.outside:state?.vision.outside)
-  const zoneStatus=locationKnown?outside?'За пределами зоны':fence?'Внутри геозоны':'Позиция подтверждена':'Позиция неизвестна'
+  const zoneStatus=locationKnown?outside?'За пределами зоны':fence?'Внутри геозоны':'Позиция подтверждена':approximate?'Приблизительная позиция':'Позиция неизвестна'
   const positionDetail=locationKnown?fence?'Граница проверена по свежим данным.':'Задай геозону на карте.':
     !connected?'Ожидаем связь со станцией.':
     !outdoor?'На столе нужен видимый маркер и калибровка.':
+    approximate?'Позиция ноутбука. Для проверки геозоны требуется более точное измерение.':
+    laptop?'Ожидаем позицию ноутбука.':
     !live?'Ожидаем новые данные с метки.':
     simulated?'Ожидаем следующую точку симуляции.':
     state?.gps_status==='poor'||state?.gps_status==='no_quality'?'Точности GPS пока недостаточно для геозоны.':

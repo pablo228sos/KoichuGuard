@@ -142,6 +142,7 @@ function App() {
   const announced=useRef(new Set<string>())
   const outdoor=mode==='outdoor'
   const demo=state?.mode==='simulation'
+  const laptopPosition=state?.position_source==='laptop'
   const imuFresh=status==='live'&&Boolean(state?.packet?.imu.valid)
   const vision=state?.vision
   const confirmed=connected&&(outdoor?state?.gps_status==='fix':vision?.status==='tracked')
@@ -156,7 +157,8 @@ function App() {
   if (rawZone) zone={...('lat' in rawZone?project(rawZone):{x:rawZone.x_m,y:rawZone.y_m}),radius_m:rawZone.radius_m}
   const outside=outdoor?state?.outside:vision?.outside
   const sourceName=state ? sources[state.mode] : 'Тег'
-  const positionStatus=!connected?'Данные устарели':outdoor?gpsLabels[state?.gps_status??'no_fix']:cameraLabels[vision?.status??'uncalibrated']
+  const positionStatus=!connected?'Данные устарели':!outdoor?cameraLabels[vision?.status??'uncalibrated']:
+    laptopPosition&&state?.gps_status==='poor'?'Приблизительная позиция':gpsLabels[state?.gps_status??'no_fix']
 
   useEffect(()=>{
     const events=state?.events??[]
@@ -276,7 +278,7 @@ function App() {
               <button disabled={!connected||(outdoor?!origin:!vision?.calibration)} aria-pressed={picking} onClick={()=>setPicking(!picking)}>Центр на карте</button>
             </div>
           </div>
-          <Map key={`${mode}/${state?.session_id}/${outdoor&&!origin?'overview':'tracking'}`} zone={zone} location={point} route={route} confirmed={confirmed} outside={Boolean(outside)}
+          <Map key={`${mode}/${state?.session_id}/${outdoor&&!origin?'overview':'tracking'}`} zone={zone} location={point} route={route} confirmed={confirmed} approximate={outdoor&&laptopPosition&&!!lastGps&&!confirmed} outside={Boolean(outside)}
             onInspect={()=>{if(outdoor)setDialog('diagnostics');else {setCameraMounted(true);setDialog('camera')}}}
             bounds={outdoor?null:vision?.calibration} indoor={!outdoor} geoOrigin={outdoor?origin:null} picking={picking} onPick={place} onResizeZone={resizeZone}
             mapLines={outdoor?mapLines.map(line=>line.map(project)):undefined} />
@@ -285,7 +287,9 @@ function App() {
               ? `${number(lastGps.lat,5)}°, ${number(lastGps.lon,5)}°`
               : !outdoor&&confirmed&&vision?.position ? `${number(vision.position.x_m,2)} / ${number(vision.position.y_m,2)} м`:'—'}</strong></div>
             <div><span>ВОЗРАСТ ПОЗИЦИИ</span><strong>{connected?age(outdoor?state?.fix_age_ms:vision?.age_ms):'—'}</strong></div>
-            <div><span>{outdoor?'HDOP / СПУТНИКИ':'РАЗМЕР МАРКЕРА'}</span><strong>{outdoor&&status==='live'?`${number(latest?.gps.hdop)} / ${number(latest?.gps.satellites,0)}`:!outdoor&&confirmed?`${number(vision?.size_px,0)} px`:'—'}</strong></div>
+            <div><span>{outdoor?laptopPosition?'ТОЧНОСТЬ':'HDOP / СПУТНИКИ':'РАЗМЕР МАРКЕРА'}</span><strong>{outdoor&&laptopPosition?
+              lastGps?.accuracy_m?`±${lastGps.accuracy_m>=1000?`${number(lastGps.accuracy_m/1000)} км`:`${number(lastGps.accuracy_m,0)} м`}`:'—':
+              outdoor&&status==='live'?`${number(latest?.gps.hdop)} / ${number(latest?.gps.satellites,0)}`:!outdoor&&confirmed?`${number(vision?.size_px,0)} px`:'—'}</strong></div>
             <div><span>ГЕОЗОНА</span><strong className={confirmed&&outside?'critical':''}>{zone?`${number(zone.radius_m,outdoor?0:2)} м · ${confirmed?(outside?'За границей':'Внутри'):'Позиция неизвестна'}`:'Не задана'}</strong></div>
           </footer>
         </section>

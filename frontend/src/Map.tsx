@@ -5,8 +5,8 @@ export type Zone = Point & {radius_m: number}
 const BISHKEK_OVERVIEW = {lat:42.8745, lon:74.570}
 type Bounds = {width_m: number; height_m: number}
 
-export function Map({zone, location, route, outside, confirmed, bounds, indoor, geoOrigin, picking, onPick, onResizeZone, mapLines, onInspect}: {
-  zone: Zone | null; location: Point | null; route: Point[]; outside: boolean; confirmed: boolean
+export function Map({zone, location, route, outside, confirmed, approximate, bounds, indoor, geoOrigin, picking, onPick, onResizeZone, mapLines, onInspect}: {
+  zone: Zone | null; location: Point | null; route: Point[]; outside: boolean; confirmed: boolean; approximate: boolean
   bounds?: Bounds | null; picking: boolean; onPick: (point: Point) => void
   onResizeZone: (radius: number) => void
   mapLines?: Point[][]
@@ -115,7 +115,7 @@ export function Map({zone, location, route, outside, confirmed, bounds, indoor, 
       {tag && <g opacity={confirmed ? 1 : .55}>
         <circle cx={tag.x} cy={tag.y} r="19" fill={color} fillOpacity=".12" />
         <circle cx={tag.x} cy={tag.y} r="8" fill={confirmed ? color : '#989fa5'} stroke="#122029" strokeWidth="2" />
-        <text x={tag.x + 15} y={tag.y - 10} fill="#e0eae9" fontSize="10">{confirmed ? 'ПОЗИЦИЯ' : 'ПОСЛЕДНЯЯ ТОЧКА'}</text>
+        <text x={tag.x + 15} y={tag.y - 10} fill="#e0eae9" fontSize="10">{confirmed ? 'ПОЗИЦИЯ' : approximate?'ПРИМЕРНАЯ ПОЗИЦИЯ':'ПОСЛЕДНЯЯ ТОЧКА'}</text>
       </g>}
     </svg>
     {indoor&&!picking&&!location&&!zone&&!bounds&&<div className="map-empty"><div>

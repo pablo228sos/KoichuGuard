@@ -1,9 +1,10 @@
-param([ValidateRange(1, 65535)][int]$Port = 8000, [string]$TagAddress)
+param([ValidateRange(1, 65535)][int]$Port = 8000, [string]$TagAddress, [switch]$LaptopLocation)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 Set-Location $project
 if (-not (Test-Path 'frontend\dist\index.html')) { throw 'Build missing. Run .\scripts\setup.ps1 first.' }
 if (-not (Test-Path '.venv\Scripts\python.exe')) { throw 'Python environment missing. Run setup.ps1 first.' }
+if ($LaptopLocation) { $env:KOICHUGUARD_LAPTOP_LOCATION = '1' }
 if ($TagAddress) {
     $env:KOICHUGUARD_TAG_ADDRESS = $TagAddress
 } elseif (-not $env:KOICHUGUARD_TAG_ADDRESS -and (Test-Path -LiteralPath '.env.tag-address' -PathType Leaf)) {

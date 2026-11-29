@@ -51,3 +51,16 @@ def test_unknown_position_creates_no_map_link():
     })
     assert "Проверьте питание" in message["text"]
     assert "reply_markup" not in message
+
+
+def test_laptop_location_is_labelled_and_rounded_on_map():
+    message = telegram_alerts.alert_message({
+        "type": "activity", "source": "wifi", "reason": "Движение",
+        "time": "2026-11-29T10:00:00+00:00", "evidence": {"position": {
+            "lat": 42.85123, "lon": 74.61123, "time": "2026-11-29T10:00:00+00:00",
+            "accuracy_m": 10000, "source": "laptop",
+        }},
+    })
+    assert "Позиция ноутбука · точность ±10.0 км" in message["text"]
+    button = message["reply_markup"]["inline_keyboard"][0][0]
+    assert "mlat=42.85&mlon=74.61" in button["url"]

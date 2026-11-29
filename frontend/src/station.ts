@@ -1,6 +1,6 @@
 export type Vec = [number, number, number]
 export type Point = {x: number; y: number}
-export type GpsPoint = {lat: number; lon: number}
+export type GpsPoint = {lat: number; lon: number; accuracy_m?: number}
 export type IndoorPoint = {x_m: number; y_m: number}
 export type Sample = {time: string; motion: number; roll: number; pitch: number; accel: Vec; gyro: Vec}
 export type Incident = {
@@ -11,6 +11,7 @@ export type Station = {
   mode: 'wifi' | 'serial' | 'simulation'; session_id: string
   status: 'live' | 'stale' | 'offline' | 'disconnected'
   age_ms: number | null; fix_age_ms: number | null
+  position_source?: 'laptop' | 'tag'
   url?: string
   gps_status: 'fix' | 'stale' | 'poor' | 'no_quality' | 'no_fix'
   packet: {

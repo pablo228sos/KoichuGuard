@@ -1,5 +1,6 @@
 import json
 import threading
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -15,6 +16,23 @@ def test_shared_hotspot_tag_address(monkeypatch):
     monkeypatch.setenv("KOICHUGUARD_TAG_ADDRESS", "8.8.8.8")
     with pytest.raises(ValueError):
         main.Station()
+
+
+def test_laptop_location_keeps_real_tag_imu_and_reports_uncertainty():
+    tracker = main.Station()
+    tracker.laptop_location = True
+    tracker.ingest(packet(seq=1))
+    tracker.ingest_laptop_fix(main.LaptopFix(
+        lat=42.85, lon=74.61, accuracy_m=10000, time=datetime.now(timezone.utc),
+    ))
+    state = tracker.state()
+    assert state["packet"]["imu"]["valid"]
+    assert state["position"]["source"] == "laptop"
+    assert state["position"]["lat"] == 42.85
+    assert state["gps_status"] == "poor"
+    assert not state["route"]
+    tracker.add_event("activity", "test")
+    assert tracker.events[0]["evidence"]["position"]["accuracy_m"] == 10000
 
 
 def test_wifi_poller_and_websocket_device_loss_recovery(monkeypatch, tmp_path):

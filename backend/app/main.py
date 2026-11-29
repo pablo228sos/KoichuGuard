@@ -7,6 +7,7 @@ import math
 import ipaddress
 import os
 import sqlite3
+import subprocess
 import time
 import uuid
 from collections import deque
@@ -24,7 +25,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 from .telegram_alerts import TelegramAlerts
 from .vision import Calibration, Vision, detect_frame, marker_png
 
@@ -105,6 +106,13 @@ class FenceRequest(BaseModel):
     radius_m: float = Field(ge=20, le=10000)
 
 
+class LaptopFix(BaseModel):
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+    accuracy_m: float = Field(gt=0, le=1_000_000)
+    time: AwareDatetime
+
+
 class ScenarioRequest(BaseModel):
     scenario: str
 
@@ -180,6 +188,8 @@ class Station:
         self.last_key: tuple[str, str, int] | None = None
         self.last_fix: tuple[str, str, int] | None = None
         self.last_position: dict[str, Any] | None = None
+        self.laptop_location = os.name == "nt" and os.environ.get("KOICHUGUARD_LAPTOP_LOCATION") == "1"
+        self.laptop_fix: LaptopFix | None = None
         self.position_at = None
         self.gps_fence = None
         self.sim_fence = DEMO_FENCE.copy()
@@ -250,7 +260,7 @@ class Station:
                  "evidence": {"device_id": "ArUco 0" if is_camera else self.latest.get("device_id") if self.latest else None,
                               "seq": self.latest.get("seq") if self.latest else None,
                               "fix_seq": gps.get("fix_seq"), "hdop": gps.get("hdop"),
-                              "satellites": gps.get("satellites"), "position": self.last_position,
+                              "satellites": gps.get("satellites"), "position": self.position(),
                               "motion": self.trace[-1]["motion"] if self.trace else None}}
         if is_camera:
             event["evidence"] = {"device_id": "ArUco 0"}
@@ -318,7 +328,8 @@ class Station:
         if self.connection_lost:
             self.connection_lost = False
             self.add_event("recovered", "Получен новый пакет после потери связи", gap_ms=gap_ms, boot_id=key[1])
-        self.update_gps(packet, key, now)
+        if not self.uses_laptop_location():
+            self.update_gps(packet, key, now)
         imu = packet["imu"]
         if imu["valid"]:
             self.update_motion(imu, now)
@@ -364,7 +375,42 @@ class Station:
                            duration_s=round(now - self.still_since, 1), threshold=self.inactivity.motion_threshold,
                            limit_s=limit, demo=self.inactivity.demo)
 
+    def uses_laptop_location(self):
+        return self.laptop_location and self.mode != "simulation"
+
+    def laptop_fix_age(self):
+        if self.laptop_fix is None:
+            return None
+        return (datetime.now(timezone.utc) - self.laptop_fix.time).total_seconds()
+
+    def position(self):
+        if not self.uses_laptop_location():
+            return self.last_position
+        age = self.laptop_fix_age()
+        if age is None or not -5 <= age < 45:
+            return None
+        return {**self.laptop_fix.model_dump(mode="json"), "source": "laptop"}
+
+    def ingest_laptop_fix(self, fix: LaptopFix):
+        if self.laptop_fix is not None and fix.time <= self.laptop_fix.time:
+            return
+        self.laptop_fix = fix
+        if not self.uses_laptop_location() or self.gps_status() != "fix":
+            return
+        self.route.append({"lat": fix.lat, "lon": fix.lon})
+        if self.fence:
+            distance = local_distance_m(fix.lat, fix.lon, self.fence["lat"], self.fence["lon"])
+            if abs(distance - self.fence["radius_m"]) > fix.accuracy_m + self.gps_boundary.buffer_m:
+                self.observe_fence(self.gps_boundary, distance, self.fence, time.monotonic(), self.mode)
+            else:
+                self.gps_boundary.interrupt()
+
     def gps_status(self, now=None):
+        if self.uses_laptop_location():
+            fix = self.position()
+            if fix is None:
+                return "stale" if self.laptop_fix else "no_fix"
+            return "fix" if fix["accuracy_m"] <= 20 else "poor"
         now = time.monotonic() if now is None else now
         gps = self.latest["gps"] if self.latest else None
         if not gps or not gps["valid"]:
@@ -450,9 +496,13 @@ class Station:
     def state(self) -> dict[str, Any]:
         self.tick()
         age = None if self.last_at is None else int((time.monotonic() - self.last_at) * 1000)
+        fix_age_ms = round((time.monotonic() - self.position_at)*1000) if self.position_at is not None else None
+        if self.uses_laptop_location():
+            fix_age = self.laptop_fix_age()
+            fix_age_ms = round(max(0, fix_age)*1000) if fix_age is not None else None
         return {"mode": self.mode, "session_id": self.session_id, "status": self.status(), "age_ms": age, "packet": self.latest,
-                "position": self.last_position, "gps_status": self.gps_status(),
-                "fix_age_ms": round((time.monotonic() - self.position_at)*1000) if self.position_at is not None else None,
+                "position": self.position(), "gps_status": self.gps_status(),
+                "position_source": "laptop" if self.uses_laptop_location() else "tag", "fix_age_ms": fix_age_ms,
                 "vision": {**self.vision.state(), "fence": self.indoor_fence, "route": list(self.indoor_route), "outside": self.indoor_boundary.outside},
                 "inactivity": {**self.inactivity.model_dump(), "active": self.inactivity_active, "demo_seconds": 8},
                 "fence": self.fence, "outside": self.is_outside, "high_activity": self.high_activity,
@@ -556,16 +606,41 @@ async def producer() -> None:
                 await asyncio.sleep(0.7)
 
 
+async def poll_laptop_location():
+    script = ROOT / "scripts" / "laptop_location.ps1"
+    while True:
+        try:
+            worker = await asyncio.create_subprocess_exec(
+                "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(script),
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+            )
+            try:
+                async for line in worker.stdout:
+                    try:
+                        station.ingest_laptop_fix(LaptopFix.model_validate_json(line))
+                    except ValueError:
+                        continue
+            finally:
+                if worker.returncode is None:
+                    worker.kill()
+                await worker.wait()
+        except OSError:
+            pass
+        await asyncio.sleep(4)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     station.init_db()
     station.telegram = TelegramAlerts.configured()
     notifier = asyncio.create_task(station.telegram.run()) if station.telegram else None
+    location_task = asyncio.create_task(poll_laptop_location()) if station.laptop_location else None
     station.task = asyncio.create_task(producer())
     try:
         yield
     finally:
-        tasks = [task for task in (station.task, notifier) if task]
+        tasks = [task for task in (station.task, notifier, location_task) if task]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)

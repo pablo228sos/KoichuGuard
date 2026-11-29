@@ -39,9 +39,18 @@ def alert_message(event):
     position = evidence.get("position")
     if position and "lat" in position:
         lat, lon = position["lat"], position["lon"]
-        query = urlencode({"mlat": lat, "mlon": lon})
-        url = f"https://www.openstreetmap.org/?{query}#map=17/{lat}/{lon}"
-        lines.extend(("", f"<b>Последний GPS-фикс</b> · {lat:.5f}, {lon:.5f}",
+        laptop = position.get("source") == "laptop"
+        label = "Позиция ноутбука" if laptop else "Последний GPS-фикс"
+        if laptop:
+            accuracy = position["accuracy_m"]
+            scale = f"{accuracy/1000:.1f} км" if accuracy >= 1000 else f"{accuracy:.0f} м"
+            label += f" · точность ±{scale}"
+        zoom = 12 if laptop and position["accuracy_m"] >= 1000 else 17
+        digits = 2 if zoom == 12 else 5
+        display_lat, display_lon = f"{lat:.{digits}f}", f"{lon:.{digits}f}"
+        query = urlencode({"mlat": display_lat, "mlon": display_lon})
+        url = f"https://www.openstreetmap.org/?{query}#map={zoom}/{display_lat}/{display_lon}"
+        lines.extend(("", f"<b>{label}</b> · {display_lat}, {display_lon}",
                       escape(local_time(position.get("time")))))
         request["reply_markup"] = {"inline_keyboard": [[{"text": "📍 Открыть точку на карте", "url": url}]]}
     if action:

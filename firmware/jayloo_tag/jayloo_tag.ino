@@ -255,6 +255,9 @@ String diagnostics() {
   doc["oled_address"] = oledAddress;
   doc["display_enabled"] = (bool)JAYLOO_OLED_ENABLED;
   doc["ap_ready"] = apReady;
+#if JAYLOO_STA_ENABLED
+  if (WiFi.status() == WL_CONNECTED) doc["wifi_station_ip"] = WiFi.localIP().toString();
+#endif
   if (gps.satellites.isValid() && gps.satellites.age() < 5000)
     doc["satellites_used"] = gps.satellites.value();
   JsonArray lines = doc["lines"].to<JsonArray>();
@@ -342,6 +345,14 @@ void loop() {
   uint32_t now = millis();
   if (now - lastBusCheck >= 1000) {
     lastBusCheck = now;
+    if (imuReady) {
+      uint8_t accelRange, gyroRange;
+      if (!readRegister(imuAddress, 0x1c, accelRange) || !readRegister(imuAddress, 0x1b, gyroRange) ||
+          (accelRange & 0x18) != 0x10 || (gyroRange & 0x18) != 0x08) {
+        imuReady = false;
+        imuSampleValid = false;
+      }
+    }
     if (!imuReady && startImu()) {
       imuReady = true;
       imuSampleValid = false;

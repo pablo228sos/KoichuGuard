@@ -11,6 +11,7 @@ export type Station = {
   mode: 'wifi' | 'serial' | 'simulation'; session_id: string
   status: 'live' | 'stale' | 'offline' | 'disconnected'
   age_ms: number | null; fix_age_ms: number | null
+  url?: string
   gps_status: 'fix' | 'stale' | 'poor' | 'no_quality' | 'no_fix'
   packet: {
     device_id: string; seq: number; uptime_ms: number; boot_id: string

@@ -2,10 +2,19 @@ import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import pytest
 from fastapi.testclient import TestClient
 
 from backend.app import main
 from test_station import packet
+
+
+def test_shared_hotspot_tag_address(monkeypatch):
+    monkeypatch.setenv("KOICHUGUARD_TAG_ADDRESS", "172.20.10.7")
+    assert main.Station().url == "http://172.20.10.7/api/telemetry"
+    monkeypatch.setenv("KOICHUGUARD_TAG_ADDRESS", "8.8.8.8")
+    with pytest.raises(ValueError):
+        main.Station()
 
 
 def test_wifi_poller_and_websocket_device_loss_recovery(monkeypatch, tmp_path):

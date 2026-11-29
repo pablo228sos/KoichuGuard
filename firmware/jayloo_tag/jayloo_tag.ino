@@ -9,6 +9,10 @@
 #include "config.h"
 #include "phone_page.h"
 
+#if defined(JAYLOO_STA_SSID) && defined(JAYLOO_STA_PASSWORD)
+#define JAYLOO_STA_ENABLED 1
+#endif
+
 #if JAYLOO_OLED_ENABLED
 #include <U8g2lib.h>
 U8G2_SSD1306_72X40_ER_F_HW_I2C display(U8G2_R0, U8X8_PIN_NONE, JAYLOO_I2C_SCL, JAYLOO_I2C_SDA);
@@ -295,8 +299,18 @@ void setup() {
     }
   }
 #endif
+  WiFi.persistent(false);
+#if JAYLOO_STA_ENABLED
+  WiFi.mode(WIFI_AP_STA);
+  WiFi.setHostname("koichuguard-tag");
+#else
   WiFi.mode(WIFI_AP);
+#endif
   apReady = WiFi.softAP("JAYLOO-TAG-01", JAYLOO_AP_PASSWORD);
+#if JAYLOO_STA_ENABLED
+  WiFi.setAutoReconnect(true);
+  WiFi.begin(JAYLOO_STA_SSID, JAYLOO_STA_PASSWORD);
+#endif
   server.on("/", HTTP_GET, []() { server.send_P(200, "text/html; charset=utf-8", PHONE_PAGE); });
   server.on("/health", HTTP_GET, []() {
     server.sendHeader("Cache-Control", "no-store");
@@ -316,6 +330,14 @@ void setup() {
 }
 
 void loop() {
+#if JAYLOO_STA_ENABLED
+  static IPAddress lastStaIP;
+  const IPAddress staIP = WiFi.status() == WL_CONNECTED ? WiFi.localIP() : IPAddress();
+  if (staIP != lastStaIP) {
+    lastStaIP = staIP;
+    if (staIP != IPAddress()) Serial.printf("# Hotspot tag IP: %s\n", staIP.toString().c_str());
+  }
+#endif
   readGps();
   uint32_t now = millis();
   if (now - lastBusCheck >= 1000) {
@@ -343,6 +365,13 @@ void loop() {
     display.drawStr(1, 9, "KOICHU / 01");
     display.drawStr(1, 21, receiverFix && fixSeq && now-lastFixAt < 5000 ? "GPS FIX" : "GPS WAIT");
     display.setCursor(1, 34);
+    #if JAYLOO_STA_ENABLED
+    if (staIP != IPAddress()) {
+      display.setFont(u8g2_font_4x6_tf);
+      display.print(staIP);
+      display.setFont(u8g2_font_5x8_tf);
+    } else
+    #endif
     if (apReady) {
       display.print("Wi-Fi ");
       display.print(WiFi.softAPgetStationNum());

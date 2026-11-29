@@ -1,6 +1,9 @@
 #pragma once
 // Copy to config.h and choose a private password of at least eight characters.
 #define JAYLOO_AP_PASSWORD "replace-me-1234"
+// Optional shared hotspot. Copy both settings into the private config.h.
+// #define JAYLOO_STA_SSID "iPhone Beka"
+// #define JAYLOO_STA_PASSWORD "your-hotspot-password"
 #define JAYLOO_TAG_ID "TAG-01"
 #define JAYLOO_I2C_SDA 5
 #define JAYLOO_I2C_SCL 6

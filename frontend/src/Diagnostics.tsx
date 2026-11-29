@@ -58,9 +58,12 @@ export function Diagnostics({state,connected}:{state:Station|null;connected:bool
     !nmea?'Байты приходят. Проверьте скорость UART и включён ли вывод NMEA.':
     gps?'Поступают корректные предложения и станция приняла координаты.':qualityIssue?'Координаты пришли, но HDOP отсутствует или вышел за допустимый диапазон (больше 0 и до 5). Проверьте GGA и обзор неба.':'Приёмник передаёт NMEA. Вынесите антенну под открытое небо и наблюдайте за GGA и GSV.'
   const address=(n:number)=>'0x'+n.toString(16).toUpperCase()
+  const wifiAddress=state?.url?.split('/')[2] ?? '192.168.4.1'
+  const wifiHint=wifiAddress==='192.168.4.1'?'Подключите ноутбук к сети JAYLOO-TAG-01.':
+    'Проверьте, что ноутбук и метка подключены к одной точке доступа.'
   return <div className="dialog-body hardware-diagnostics">
     <Health name={mode?sources[mode]:'Подключение'} value={live?'Пакеты идут':'Ожидание'} ok={live}
-      detail={!connected?'Нет связи с сервером станции.':mode==='serial'?'USB CDC · 115200 бод. Закройте Serial Monitor и выберите порт платы.':'Подключите ноутбук к сети JAYLOO-TAG-01. Адрес тега 192.168.4.1.'}/>
+      detail={!connected?'Нет связи с сервером станции.':mode==='serial'?'USB CDC · 115200 бод. Закройте Serial Monitor и выберите порт платы.':`Адрес метки · ${wifiAddress}. ${wifiHint}`}/>
     <Health name="NEO-M8N · UART" value={!report?'Нет отчёта':!uart?'Нет свежих байтов':!nmea?'Байты без NMEA':gps?'Фикс принят':qualityIssue?'Проверить HDOP':'Поиск фикса'} ok={!!report&&nmea&&gps} detail={uartAdvice}/>
     <Health name="Датчик движения · I²C" value={imu?'Измеряет':live?'Нет данных':'Ожидание'} ok={imu}
       detail={imu?`Наклон поступает с тега${report?.imu_address?' · '+address(report.imu_address):''}. Медленно наклоните плату по двум осям.`:'Проверьте 3V3, землю, SDA 5 и SCL 6. После исправления проводки включите тег заново и подержите неподвижно.'}/>

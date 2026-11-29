@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import math
+import ipaddress
 import os
 import sqlite3
 import time
@@ -30,6 +31,14 @@ from .vision import Calibration, Vision, detect_frame, marker_png
 ROOT = Path(__file__).resolve().parents[2]
 DB_PATH = Path(os.environ.get("JAYLOO_DB", ROOT / "data" / "jayloo.sqlite3"))
 FRONTEND = ROOT / "frontend" / "dist"
+PRIVATE_NETWORKS = tuple(ipaddress.IPv4Network(cidr) for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
+
+
+def configured_tag_url():
+    address = ipaddress.IPv4Address(os.environ.get("KOICHUGUARD_TAG_ADDRESS", "192.168.4.1"))
+    if not any(address in network for network in PRIVATE_NETWORKS):
+        raise ValueError("KOICHUGUARD_TAG_ADDRESS must be the tag's private IPv4 address")
+    return f"http://{address}/api/telemetry"
 
 
 def utc_now() -> str:
@@ -164,7 +173,7 @@ class Station:
     def __init__(self) -> None:
         self.mode = "wifi"
         self.session_id = uuid.uuid4().hex[:12]
-        self.url = "http://192.168.4.1/api/telemetry"
+        self.url = configured_tag_url()
         self.serial_port = "COM3"
         self.latest: dict[str, Any] | None = None
         self.last_at: float | None = None
@@ -624,8 +633,10 @@ async def diagnostics():
 async def source(body: SourceRequest):
     if body.mode not in {"wifi", "serial", "simulation"}:
         raise HTTPException(422, "Available sources: wifi, serial, simulation")
-    if body.mode == "wifi" and body.url and not body.url.startswith("http://192.168.4.1/"):
-        raise HTTPException(422, "Wi-Fi tag URL must use the local tag access point")
+    if body.mode == "wifi" and body.url and body.url not in {
+        configured_tag_url(), "http://192.168.4.1/api/telemetry",
+    }:
+        raise HTTPException(422, "Use the tag address configured on the station")
     if body.mode == "serial" and (not body.port or not body.port.upper().startswith("COM") or not body.port[3:].isdigit()):
         raise HTTPException(422, "Serial port must look like COM3")
     station.reset(body.mode, body.url, body.port.upper() if body.port else None)

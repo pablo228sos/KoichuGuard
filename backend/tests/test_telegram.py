@@ -24,7 +24,7 @@ def test_telegram_opt_in_and_only_physical_events(monkeypatch):
 
     async def run():
         notifier = telegram_alerts.TelegramAlerts.configured()
-        event = {"source": "wifi", "type": "boundary", "reason": "За зоной", "time": "2026-11-27T10:00:00+00:00",
+        event = {"source": "wifi", "type": "boundary", "reason": "За зоной <80 м>", "time": "2026-11-27T10:00:00+00:00",
                  "evidence": {"device_id": "TAG-01", "position": {"lat": 42.001, "lon": 74.123, "time": "2026-11-27T10:00:00+00:00"}}}
         notifier.enqueue({**event, "source": "simulation"})
         notifier.enqueue({**event, "source": "camera"})
@@ -39,3 +39,15 @@ def test_telegram_opt_in_and_only_physical_events(monkeypatch):
     assert len(sent) == 1 and sent[0][0].endswith("/sendMessage")
     assert sent[0][1]["chat_id"] == "-123"
     assert "TAG-01" in sent[0][1]["text"] and "42.00100, 74.12300" in sent[0][1]["text"]
+    assert sent[0][1]["parse_mode"] == "HTML"
+    assert "&lt;80 м&gt;" in sent[0][1]["text"] and "16:00:00 (Бишкек)" in sent[0][1]["text"]
+    assert sent[0][1]["reply_markup"]["inline_keyboard"][0][0]["url"].startswith("https://www.openstreetmap.org/")
+
+
+def test_unknown_position_creates_no_map_link():
+    message = telegram_alerts.alert_message({
+        "type": "offline", "source": "serial", "reason": "Нет пакетов",
+        "time": "2026-11-27T10:00:00+00:00", "evidence": {},
+    })
+    assert "Проверьте питание" in message["text"]
+    assert "reply_markup" not in message

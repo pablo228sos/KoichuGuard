@@ -64,3 +64,59 @@ def test_laptop_location_is_labelled_and_rounded_on_map():
     assert "Позиция ноутбука · точность ±10.0 км" in message["text"]
     button = message["reply_markup"]["inline_keyboard"][0][0]
     assert "mlat=42.85&mlon=74.61" in button["url"]
+
+
+def test_telegram_retries_transient_server_error(monkeypatch):
+    attempts = []
+
+    def fake_api(request):
+        attempts.append(request)
+        if len(attempts) == 1:
+            return httpx.Response(503)
+        return httpx.Response(200, json={"ok": True})
+
+    async def run():
+        notifier = telegram_alerts.TelegramAlerts("1234:fixture", "-123", max_attempts=3)
+        notifier._retry_delay = lambda response, attempt: 0
+        async with httpx.AsyncClient(transport=httpx.MockTransport(fake_api)) as client:
+            await notifier._deliver(client, {"text": "test"})
+        assert notifier.last_result == "sent"
+
+    asyncio.run(run())
+    assert len(attempts) == 2
+
+
+def test_telegram_retries_rate_limit_then_succeeds():
+    attempts = []
+
+    def fake_api(request):
+        attempts.append(request)
+        if len(attempts) == 1:
+            return httpx.Response(429, headers={"Retry-After": "0"}, json={"ok": False})
+        return httpx.Response(200, json={"ok": True})
+
+    async def run():
+        notifier = telegram_alerts.TelegramAlerts("1234:fixture", "-123", max_attempts=3)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(fake_api)) as client:
+            await notifier._deliver(client, {"text": "test"})
+        assert notifier.last_result == "sent"
+
+    asyncio.run(run())
+    assert len(attempts) == 2
+
+
+def test_telegram_does_not_retry_permanent_client_error():
+    attempts = []
+
+    def fake_api(request):
+        attempts.append(request)
+        return httpx.Response(400, json={"ok": False, "description": "Bad Request"})
+
+    async def run():
+        notifier = telegram_alerts.TelegramAlerts("1234:fixture", "-123", max_attempts=3)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(fake_api)) as client:
+            await notifier._deliver(client, {"text": "test"})
+        assert notifier.last_result == "failed"
+
+    asyncio.run(run())
+    assert len(attempts) == 1

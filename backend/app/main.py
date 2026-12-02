@@ -76,10 +76,10 @@ def validate_packet(packet: Any) -> dict[str, Any]:
         if not isinstance(gps.get("fix_seq"), int) or isinstance(gps["fix_seq"], bool) or gps["fix_seq"] < 0:
             raise ValueError("Missing fix_seq")
         age = gps.get("age_ms")
-        if not isinstance(age, (int, float)) or not math.isfinite(age) or age < 0:
+        if not isinstance(age, (int, float)) or isinstance(age, bool) or not math.isfinite(age) or age < 0:
             raise ValueError("Invalid GPS age")
         hdop = gps.get("hdop")
-        if hdop is not None and (not isinstance(hdop, (int, float)) or not math.isfinite(hdop) or hdop < 0):
+        if hdop is not None and (not isinstance(hdop, (int, float)) or isinstance(hdop, bool) or not math.isfinite(hdop) or hdop < 0):
             raise ValueError("Invalid HDOP")
     if imu["valid"]:
         for key in ("accel_mps2", "gyro_dps"):
@@ -88,7 +88,7 @@ def validate_packet(packet: Any) -> dict[str, Any]:
                 raise ValueError(f"Invalid {key}")
         for key in ("roll_deg", "pitch_deg"):
             value = imu.get(key)
-            if not isinstance(value, (int, float)) or not math.isfinite(value):
+            if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value):
                 raise ValueError(f"Invalid {key}")
     json.dumps(packet, allow_nan=False)
     return packet

@@ -60,10 +60,11 @@ def alert_message(event):
 
 
 class TelegramAlerts:
-    def __init__(self, token: str, chat: str):
+    def __init__(self, token: str, chat: str, max_attempts: int = 3):
         self._url = f"https://api.telegram.org/bot{token}/sendMessage"
         self._chat = chat
         self._queue = asyncio.Queue(maxsize=40)
+        self._max_attempts = max(1, max_attempts)
         self.last_result = "waiting"
 
     @classmethod
@@ -84,14 +85,46 @@ class TelegramAlerts:
         except asyncio.QueueFull:
             self.last_result = "queue_full"
 
+    @staticmethod
+    def _retry_delay(response, attempt):
+        retry_after = response.headers.get("Retry-After") if response is not None else None
+        if retry_after:
+            try:
+                return min(5.0, max(0.0, float(retry_after)))
+            except ValueError:
+                pass
+        return min(2.0, 0.2 * (2 ** attempt))
+
+    async def _deliver(self, client, message):
+        payload = {"chat_id": self._chat, **message}
+        for attempt in range(self._max_attempts):
+            response = None
+            try:
+                response = await client.post(self._url, json=payload)
+            except httpx.HTTPError:
+                if attempt + 1 >= self._max_attempts:
+                    self.last_result = "failed"
+                    return
+            else:
+                if response.status_code == 429 or response.status_code >= 500:
+                    if attempt + 1 >= self._max_attempts:
+                        self.last_result = "failed"
+                        return
+                else:
+                    try:
+                        result = response.json()
+                    except ValueError:
+                        result = {}
+                    self.last_result = "sent" if response.is_success and result.get("ok") is True else "failed"
+                    return
+            self.last_result = "retrying"
+            await asyncio.sleep(self._retry_delay(response, attempt))
+
     async def run(self):
         async with httpx.AsyncClient(timeout=4, trust_env=False) as client:
             while True:
                 message = await self._queue.get()
                 try:
-                    response = await client.post(self._url, json={"chat_id": self._chat, **message})
-                    self.last_result = "sent" if response.is_success and response.json().get("ok") else "failed"
-                except (httpx.HTTPError, ValueError):
-                    self.last_result = "failed"
+                    await self._deliver(client, message)
                 finally:
                     self._queue.task_done()

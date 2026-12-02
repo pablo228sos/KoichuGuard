@@ -29,6 +29,24 @@ def test_rejects_invalid_sensor_data():
         validate_packet(bad)
 
 
+@pytest.mark.parametrize(
+    ("section", "field", "value"),
+    [
+        ("gps", "age_ms", True),
+        ("gps", "hdop", True),
+        ("imu", "roll_deg", True),
+        ("imu", "pitch_deg", False),
+        ("imu", "accel_mps2", [0, True, 9.81]),
+        ("imu", "gyro_dps", [0, 0, False]),
+    ],
+)
+def test_rejects_boolean_values_in_numeric_sensor_fields(section, field, value):
+    frame = packet()
+    frame[section][field] = value
+    with pytest.raises(ValueError):
+        validate_packet(frame)
+
+
 def test_deduplicates_http_reads_and_fixes():
     s = Station()
     assert s.ingest(packet())
